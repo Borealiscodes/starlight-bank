@@ -2,7 +2,7 @@
 
 A quiet, playable 2D billiards table built on signed `Q16.16` integer math (`1.0 === 65,536`). Aim real cushion shots across deep slate-indigo felt, unfold mirror rooms so bank paths straighten into Euclidean lines, and compare shots under Euclidean, cosine, Jaccard, and hyperbolic lenses—with zero strobe, zero camera shake, and calm `<= 850 Hz` tones.
 
-Successor to the archived CLI prototype [`admissible-billiards`](https://github.com).
+Successor to the archived CLI prototype [`admissible-billiards`](https://github.com/Borealiscodes/admissible-billiards/tree/main).
 
 ## Status
 
