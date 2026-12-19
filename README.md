@@ -1,5 +1,14 @@
 # starlight-bank (Under Construction 🏗)
 
+### ⏸️ Viewing Pause & Outstanding Pre-Playtest Fixes
+
+Paused here to actually go watch *Avatar: Seven Havens* (Episode 7). Known issues logged in Epistemic Note `20` for whenever tinkering resumes:
+
+- `tests/test_starlight_bank.mjs` — Repair the mid-line truncation between `verifyDiceTriangleViolation()` and the Lorentz boost test before running `node --test`.
+- `README.md` & `docs/DESIGN_NOTES.md` — Fix the truncated local loopback URL (`127.0.0.1:8080/web/`).
+- `web/index.html` — Render `unfoldedTrail` across an actual unfolded multi-room reflection grid instead of wrapping it back modulo `(tableW, tableH)`.
+- `web/index.html` — Wire in `lenses/shot_meters.js` and `hyperbolic/lorentz_rails.js` (plus the equal-area `s²` cushion overlay), then play-test and ear-test `access/temple_techno_audio.js` on headphones.
+
 > **Status Note (Untested Build & Context-Window Irony):** None of these files have been live play-tested or ear-tested yet. In a fitting continuation of this session's running joke, the maintainer dropped a 2D billiards blueprint and Flyxion's 30-page *Quadratic Invariants and Relational Distance* PDF directly into a chat already saturated with *Avatar: Seven Havens*, *Madoka Magica*, *Hazbin Hotel*, and WebSynth debugging tokens—strictly in the hope of getting a soundtrack that does not sound horrifying (`<= 850 Hz`, zero comb-flutter pulsing, zero low-formant whale swoops, zero upper-octave square-wave screeches) while *Avatar: Seven Havens* Book 1, Episode 7 remains unfinished.
 
 A quiet, playable 2D billiards table built on signed `Q16.16` integer math (`1.0 === 65,536`). Aim real cushion shots across deep slate-indigo felt, unfold mirror rooms so bank paths straighten into Euclidean lines, and compare shots under Euclidean, cosine, Jaccard, and hyperbolic lenses—with zero strobe, zero camera shake, and calm `<= 850 Hz` tones.
