@@ -2,6 +2,13 @@
 
 **🎱 Live Table:** [Launch `borealiscodes.github.io/starlight-bank/`](https://borealiscodes.github.io/starlight-bank/)
 
+## 🕯️ In Memory of Larry "New York Larry" Gendler (1927–2023)
+
+This project is dedicated to the memory of **Lawrence H. "New York Larry" Gendler**—a World War II Navy veteran, undefeated pro boxer, career photographer, BCA-certified pool instructor, and 2016 inductee into the [**New England Pool & Billiards Hall of Fame**](https://www.snookersri.com/hall-of-fame/)—who patiently taught a sassy 15-year-old working in a pool hall how to actually play the game.
+
+* **From Brownsville to the Hall of Fame:** Born in Brownsville, Brooklyn, Larry learned to play as a teenager working as a rack boy at Hymie's pool room, practicing in the dark when the owner wouldn't let him turn on the table lights ([Hartford Courant via AzBilliards](https://forums.azbilliards.com/threads/my-pal-new-york-larry.414660/)). After serving as a weapons top-loader on Navy battleships in the Atlantic and Pacific and winning all four of his professional boxing bouts, he spent decades running a wedding photography studio and dry cleaners in New York before returning to competitive pool and teaching in retirement ([Lawrence H. Gendler Obituary](https://www.legacy.com/us/obituaries/hartfordcourant/name/lawrence-gendler-obituary?id=53523158)).
+* **A Teacher Above All Else:** While he won tournaments across the Northeast for over 75 years, Larry's true legacy was generosity—certifying as a licensed **Billiard Congress of America (BCA) instructor**, founding senior leagues at Shooters Billiards in Southington, Connecticut, and giving free lessons to kids, retirees, and veterans recovering from PTSD ([FOX 61](https://www.fox61.com/article/news/local/outreach/awareness-months/hall-of-fame-pool-player-is-right-on-cue-helping-seniors-stay-active/520-3131a000-01bf-4391-977a-ce3d2aae0446)). As he famously told [WTNH News 8](https://www.wtnh.com/news/89-year-old-hall-of-famer-lights-up-southington-pool-hall/): *"The first time they hit a ball the proper way, there's a smile, and to hear that ball whack and that smile does me good."*
+
 ### 📺 Viewing Update & v1.0 Baseline Milestone
 Made it to ***Avatar: Seven Havens* Episode 9**, repaired the test suite, moved `index.html` to the repository root for zero-build GitHub Pages deployment, and verified **7/7 passing CI checks** (`node --test tests/*.mjs`) plus live browser play-testing!
 
