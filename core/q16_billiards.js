@@ -210,18 +210,8 @@ export function createPoolRackQ16(mode = "8ball", table = DEFAULT_TABLE) {
   // Standard 8-ball triangle order (8 in center of row 3) or 9-ball diamond order (9 in center)
   const order =
     mode === "9ball"
-      ? [,
- ,
- ,
- ,
- ,
-        ]
-      : [,
- ,
- ,
- ,
- ,
-        ];
+      ? [[1], [2, 3], [4, 9, 5], [6, 7], [8]]
+      : [[1], [9, 2], [3, 8, 10], [11, 4, 12, 5], [13, 14, 6, 15, 7]];
 
   order.forEach((rowIds, rowIdx) => {
     const rx = footX + rowIdx * rowDx;

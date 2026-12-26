@@ -41,12 +41,12 @@ export function getLegalTargetIds(balls, matchState) {
     if (!group) {
       // Open table: any ball except the 8-ball is legal
       const nonEight = active.filter((b) => b.id !== 8).map((b) => b.id);
-      return nonEight.length > 0 ? nonEight :;
+      return nonEight.length > 0 ? nonEight : [8];
     }
     const groupBalls = active
       .filter((b) => (group === "solids" ? b.id >= 1 && b.id <= 7 : b.id >= 9 && b.id <= 15))
       .map((b) => b.id);
-    return groupBalls.length > 0 ? groupBalls :;
+    return groupBalls.length > 0 ? groupBalls : [8];
   }
 
   return active.map((b) => b.id);
@@ -316,7 +316,7 @@ aimDeg,
 powerPct,
 targetId: t.id,
 pocketId: p.id,
-reason: House aims at ball ${t.id} (${mp.desc}) at ${aimDeg}\u00B0, ${powerPct}% power.,
+reason: `House aims at ball ${t.id} (${mp.desc}) at ${aimDeg}\u00B0, ${powerPct}% power.,`
 };
 }
 }
@@ -334,7 +334,7 @@ aimDeg,
 powerPct: 55,
 targetId: fallback.id,
 pocketId: null,
-reason: House plays a soft safety toward ball ${fallback.id} at ${aimDeg}\u00B0.,
+reason: `House plays a soft safety toward ball ${fallback.id} at ${aimDeg}\u00B0.,`
 };
 }
 
