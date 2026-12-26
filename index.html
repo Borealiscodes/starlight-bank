@@ -158,7 +158,6 @@
       <button id="btn-reset" type="button">Reset Ball (R)</button>
       <button id="btn-mirror" type="button" aria-pressed="false">Mirror Unfold: OFF (M)</button>
       <button id="btn-audio" type="button" aria-pressed="false">Audio: OFF (&le; 850 Hz)</button>
-      <button id="btn-clack" type="button" aria-pressed="false">Clack: OFF (C)</button>
       <select id="sel-mode" aria-label="Game mode" style="background:var(--panel);color:var(--ivory);border:1.5px solid var(--muted);border-radius:4px;padding:8px 10px;font:inherit;font-size:0.82rem;">
         <option value="free">Free Bank</option>
         <option value="8ball" selected>8-Ball vs House</option>
@@ -198,8 +197,20 @@
     const btnReset = document.getElementById("btn-reset");
     const btnMirror = document.getElementById("btn-mirror");
     const btnAudio = document.getElementById("btn-audio");
-    const btnClack = document.getElementById("btn-clack");
     const statusEl = document.getElementById("status-line");
+    const btnClack = document.createElement("button");
+    btnClack.id = "btn-clack";
+    btnClack.type = "button";
+    btnClack.setAttribute("aria-pressed", "true");
+    btnClack.textContent = "Clack: ON (C)";
+    btnAudio.insertAdjacentElement("afterend", btnClack);
+    btnClack.addEventListener("click", () => {
+      const on = audio.toggleClack();
+      btnClack.setAttribute("aria-pressed", String(on));
+      btnClack.textContent = "Clack: " + (on ? "ON (C)" : "OFF (C)");
+      announceStatus(statusEl, on ? "Momentum-coupled billiard crack enabled (<= 850 Hz)." : "Sensory-friendly soft felt tap enabled.");
+    });
+
 
     const audio = new TempleTechnoAudio();
     const tableW = fromQ16(DEFAULT_TABLE.widthQ16);
@@ -377,7 +388,7 @@
 
         for (const ev of res.events) {
           shotEvents.push(ev);
-          const norm = fromQ16(ev.speedQ16 || 0) / maxLaunchSpeed;
+          const norm = Math.min(1.5, (fromQ16(ev.speedQ16 || 0) / maxLaunchSpeed) * 1.4);
           if (ev.type === "rail") {
             bounceCount++;
             audio.playCushionPing(bounceCount, norm);
