@@ -73,12 +73,18 @@ test("Four-set Jaccard witness reproduces 7/36 vs 4/36 obstruction", () => {
 test("Sorensen-Dice dissimilarity violates triangle inequality on {1}, {2}, {1, 2}", () => {
   const check = verifyDiceTriangleViolation();
   assert.equal(check.ab, 1);
-  assert.ok(Math.abs(check.ac - 1 / 3)  {
+  assert.ok(Math.abs(check.ac - 1 / 3) < 1e-12);
+  assert.ok(Math.abs(check.bc - 1 / 3) < 1e-12);
+  assert.equal(check.violatesTriangle, true);
+});
+
+test("Hyperbolic identities and Lorentz boost preserve Minkowski interval", () => {
   const trig = hyperTrigQ16(toQ16(0.75));
   assert.ok(
     Math.abs(fromQ16(trig.invariantQ16) - 1.0) < 0.002,
     "cosh^2(eta) - sinh^2(eta) must equal 1"
   );
+
 
   const boosted = applyLorentzBoostQ16(toQ16(2.0), toQ16(0.8), toQ16(0.6));
   assert.ok(
