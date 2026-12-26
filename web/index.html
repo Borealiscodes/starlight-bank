@@ -315,128 +315,143 @@
         ctx.setLineDash([]);
       }
 
-// Actual folded cushion rebound trail
-if (foldedTrail.length > 1) {
-ctx.strokeStyle = "#7ce8ff";
-ctx.lineWidth = 2.5;
-ctx.beginPath();
-foldedTrail.forEach((pt, idx) => {
-const { cx, cy } = worldToCanvas(pt.x, pt.y);
-if (idx === 0) ctx.moveTo(cx, cy);
-else ctx.lineTo(cx, cy);
-});
-ctx.stroke();
-}
-// Aim vector preview when stationary
-const ballPos = worldToCanvas(fromQ16(ball.x), fromQ16(ball.y));
-if (!ball.moving) {
-const rad = (aimDeg * Math.PI) / 180;
-const previewLen = (powerPct / 100) * 1.9;
-const endPos = worldToCanvas(
-fromQ16(ball.x) + Math.cos(rad) * previewLen,
-fromQ16(ball.y) + Math.sin(rad) * previewLen
-);
-ctx.strokeStyle = "#f5d061";
-ctx.lineWidth = 2;
-ctx.setLineDash([5, 5]);
-ctx.beginPath();
-ctx.moveTo(ballPos.cx, ballPos.cy);
-ctx.lineTo(endPos.cx, endPos.cy);
-ctx.stroke();
-ctx.setLineDash([]);
-}
-// Cue ball
-const rPx = (fromQ16(DEFAULT_TABLE.ballRadiusQ16) / tableW) * canvas.width;
-ctx.fillStyle = "#f8fafc";
-ctx.strokeStyle = "#f5d061";
-ctx.lineWidth = 2.5;
-ctx.beginPath();
-ctx.arc(ballPos.cx, ballPos.cy, rPx, 0, Math.PI * 2);
-ctx.fill();
-ctx.stroke();
-}
-function loop() {
-if (ball.moving) {
-const res = stepShot(ball, DEFAULT_TABLE);
-ball = res.state;
-foldedTrail.push({ x: fromQ16(ball.x), y: fromQ16(ball.y) });
-unfoldedTrail.push({ x: fromQ16(ball.unfoldedX), y: fromQ16(ball.unfoldedY) });
-for (const ev of res.events) {
-const speedNorm = fromQ16(ev.speedQ16) / maxLaunchSpeed;
-audio.playCushionPing(ev.bounces, speedNorm);
-announceStatus(statusEl, Bank off ${ev.rail} rail (bounce ${ev.bounces}).);
-}
-if (!ball.moving) {
-announceStatus(
-statusEl,
-Ball settled after ${ball.bouncesX + ball.bouncesY} cushion bounce(s).
-);
-}
-updateReadouts();
-}
-drawTable();
-window.requestAnimationFrame(loop);
-}
-function updateAimFromPointer(event) {
-const rect = canvas.getBoundingClientRect();
-const px = ((event.clientX - rect.left) / rect.width) * tableW;
-const py = ((event.clientY - rect.top) / rect.height) * tableH;
-const dx = px - fromQ16(ball.x);
-const dy = py - fromQ16(ball.y);
-aimDeg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
-const dist = Math.hypot(dx, dy);
-powerPct = Math.max(15, Math.min(100, Math.round((dist / 3.2) * 100)));
-updateReadouts();
-}
-canvas.addEventListener("pointerdown", (e) => {
-dragging = true;
-updateAimFromPointer(e);
-});
-window.addEventListener("pointermove", (e) => {
-if (dragging) updateAimFromPointer(e);
-});
-window.addEventListener("pointerup", () => {
-dragging = false;
-});
-btnShoot.addEventListener("click", shoot);
-btnReset.addEventListener("click", () => resetBall(true));
-btnMirror.addEventListener("click", () => {
-showMirror = !showMirror;
-btnMirror.setAttribute("aria-pressed", String(showMirror));
-btnMirror.textContent = Mirror Unfold: ${showMirror ? "ON" : "OFF"};
-announceStatus(statusEl, Mirror unfold overlay ${showMirror ? "enabled" : "hidden"}.);
-});
-btnAudio.addEventListener("click", () => {
-const active = audio.toggle();
-btnAudio.setAttribute("aria-pressed", String(active));
-btnAudio.textContent = Audio: ${active ? "ON" : "OFF"} (\u2264 850 Hz);
-announceStatus(
-statusEl,
-active
-? "68 BPM minimal pulse and pentatonic temple tones enabled (capped at 850 Hz)."
-: "Audio muted."
-);
-});
-window.addEventListener("keydown", (e) => {
-if (e.key === "ArrowLeft") {
-aimDeg = ((aimDeg - 3 + 180) % 360) - 180;
-updateReadouts();
-} else if (e.key === "ArrowRight") {
-aimDeg = ((aimDeg + 3 + 180) % 360) - 180;
-updateReadouts();
-} else if (e.key === "ArrowUp") {
-powerPct = Math.min(100, powerPct + 5);
-updateReadouts();
-} else if (e.key === "ArrowDown") {
-powerPct = Math.max(15, powerPct - 5);
-updateReadouts();
-} else if (e.key === " ") {
-e.preventDefault();
-shoot();
-} else if (e.key === "r" || e.key === "R") {
-resetBall(true);
-}
-});
-updateReadouts();
-window.requestAnimationFrame(loop);
+      // Actual folded cushion rebound trail
+      if (foldedTrail.length > 1) {
+        ctx.strokeStyle = "#7ce8ff";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        foldedTrail.forEach((pt, idx) => {
+          const { cx, cy } = worldToCanvas(pt.x, pt.y);
+          if (idx === 0) ctx.moveTo(cx, cy);
+          else ctx.lineTo(cx, cy);
+        });
+        ctx.stroke();
+      }
+
+      // Aim vector preview when stationary
+      const ballPos = worldToCanvas(fromQ16(ball.x), fromQ16(ball.y));
+      if (!ball.moving) {
+        const rad = (aimDeg * Math.PI) / 180;
+        const previewLen = (powerPct / 100) * 1.9;
+        const endPos = worldToCanvas(
+          fromQ16(ball.x) + Math.cos(rad) * previewLen,
+          fromQ16(ball.y) + Math.sin(rad) * previewLen
+        );
+        ctx.strokeStyle = "#f5d061";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(ballPos.cx, ballPos.cy);
+        ctx.lineTo(endPos.cx, endPos.cy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Cue ball
+      const rPx = (fromQ16(DEFAULT_TABLE.ballRadiusQ16) / tableW) * canvas.width;
+      ctx.fillStyle = "#f8fafc";
+      ctx.strokeStyle = "#f5d061";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(ballPos.cx, ballPos.cy, rPx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    function loop() {
+      if (ball.moving) {
+        const res = stepShot(ball, DEFAULT_TABLE);
+        ball = res.state;
+        foldedTrail.push({ x: fromQ16(ball.x), y: fromQ16(ball.y) });
+        unfoldedTrail.push({ x: fromQ16(ball.unfoldedX), y: fromQ16(ball.unfoldedY) });
+        for (const ev of res.events) {
+          const speedNorm = fromQ16(ev.speedQ16) / maxLaunchSpeed;
+          audio.playCushionPing(ev.bounces, speedNorm);
+          announceStatus(statusEl, `Bank off ${ev.rail} rail (bounce ${ev.bounces}).`);
+        }
+        if (!ball.moving) {
+          announceStatus(
+            statusEl,
+            `Ball settled after ${ball.bouncesX + ball.bouncesY} cushion bounce(s).`
+          );
+        }
+        updateReadouts();
+      }
+      drawTable();
+      window.requestAnimationFrame(loop);
+    }
+
+    function updateAimFromPointer(event) {
+      const rect = canvas.getBoundingClientRect();
+      const px = ((event.clientX - rect.left) / rect.width) * tableW;
+      const py = ((event.clientY - rect.top) / rect.height) * tableH;
+      const dx = px - fromQ16(ball.x);
+      const dy = py - fromQ16(ball.y);
+      aimDeg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
+      const dist = Math.hypot(dx, dy);
+      powerPct = Math.max(15, Math.min(100, Math.round((dist / 3.2) * 100)));
+      updateReadouts();
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      updateAimFromPointer(e);
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (dragging) updateAimFromPointer(e);
+    });
+
+    window.addEventListener("pointerup", () => {
+      dragging = false;
+    });
+
+    btnShoot.addEventListener("click", shoot);
+    btnReset.addEventListener("click", () => resetBall(true));
+
+    btnMirror.addEventListener("click", () => {
+      showMirror = !showMirror;
+      btnMirror.setAttribute("aria-pressed", String(showMirror));
+      btnMirror.textContent = `Mirror Unfold: ${showMirror ? "ON" : "OFF"}`;
+      announceStatus(statusEl, `Mirror unfold overlay ${showMirror ? "enabled" : "hidden"}.`);
+    });
+
+    btnAudio.addEventListener("click", () => {
+      const active = audio.toggle();
+      btnAudio.setAttribute("aria-pressed", String(active));
+      btnAudio.textContent = `Audio: ${active ? "ON" : "OFF"} (\u2264 850 Hz)`;
+      announceStatus(
+        statusEl,
+        active
+          ? "68 BPM minimal pulse and pentatonic temple tones enabled (capped at 850 Hz)."
+          : "Audio muted."
+      );
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") {
+        aimDeg = ((aimDeg - 3 + 180) % 360) - 180;
+        updateReadouts();
+      } else if (e.key === "ArrowRight") {
+        aimDeg = ((aimDeg + 3 + 180) % 360) - 180;
+        updateReadouts();
+      } else if (e.key === "ArrowUp") {
+        powerPct = Math.min(100, powerPct + 5);
+        updateReadouts();
+      } else if (e.key === "ArrowDown") {
+        powerPct = Math.max(15, powerPct - 5);
+        updateReadouts();
+      } else if (e.key === " ") {
+        e.preventDefault();
+        shoot();
+      } else if (e.key === "r" || e.key === "R") {
+        resetBall(true);
+      }
+    });
+
+    updateReadouts();
+    window.requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
 
