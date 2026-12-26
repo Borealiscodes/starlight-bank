@@ -1,0 +1,18 @@
+{
+  "voice": "en_GB-alan-medium",
+  "max_hz": 850,
+  "cues": {
+    "drill_1_bank": "toggle mirror unfold and aim at the pocket's twin through the looking glass.",
+    "drill_2_pace": "let the ball die softly into the heart of the pocket at forty percent pace.",
+    "drill_3_stun": "half a tip below center kills forward roll so the cue ball slides down the ninety-degree tangent line.",
+    "drill_4_draw_follow": "one tip high chases forward; one tip low pulls back across the felt like a yo-yo.",
+    "drill_5_english": "spin with the rail to stretch your rebound angle, or spin against it to brake.",
+    "drill_6_carom": "use the first object ball as a stepping stone along the tangent line into the nine-ball.",
+    "drill_7_jump_masse": "elevate the cue butt smoothly to hop over or mah-say around the blocker.",
+    "pot_pace": "textbook pocket speed—nicely judged pace and effortless shape.",
+    "pot_draw": "crisp draw stroke—one tip low brought the cue ball right back across the table.",
+    "pot_english": "lovely side english—you shaped that cushion rebound angle beautifully.",
+    "pot_clean": "well potted—smooth follow-through and clean cue-ball control.",
+    "scratch_tip": "unlucky scratch—try half a tip below center next time to hold the cue ball on the tangent line."
+  }
+}

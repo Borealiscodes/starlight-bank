@@ -1,4 +1,4 @@
-import { stepCueSpinQ16, applyEnglishRailThrowQ16 } from "./spin_physics.js";
+import { stepCueSpinQ16, applyEnglishRailThrowQ16, stepBallOrientationQ16 } from "./spin_physics.js";
 /**
  * Slot 1 (v2.0): Deterministic Q16.16 Billiards, Multi-Ball Collisions & Pockets Kernel
  * File: core/q16_billiards.js
@@ -265,6 +265,7 @@ export function stepMultiBallQ16(balls, table = DEFAULT_TABLE) {
     if (b.pocketed) continue;
     b.x = addQ16(b.x, b.vx);
     b.y = addQ16(b.y, b.vy);
+    stepBallOrientationQ16(b, table.ballRadiusQ16);
     if (b.id === 0) stepCueSpinQ16(b);
     b.unfoldedX = addQ16(b.unfoldedX, b.vx * b.flipX);
     b.unfoldedY = addQ16(b.unfoldedY, b.vy * b.flipY);

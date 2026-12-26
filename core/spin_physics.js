@@ -139,3 +139,84 @@ export function describeCueTip(tipX = 0, tipY = 0, elevationDeg = 0) {
   const horiz = x < -0.15 ? " + Left English" : x > 0.15 ? " + Right English" : "";
   return vert + horiz;
 }
+
+/**
+ * Create a slightly tilted Q16.16 3x3 orthogonal orientation matrix so ball numbers
+ * face upward cleanly on rack while preserving exact det(R) = 1.0 (Gate V1).
+ */
+export function createIdentityOrientQ16() {
+  // Tilt pole slightly toward -Y (sin = -0.22, cos = 0.97549)
+  const s = toQ16(-0.22);
+  const c = toQ16(0.97549);
+  return [
+    Q16_ONE, 0, 0,
+    0, c, s,
+    0, -s, c,
+  ];
+}
+
+function normalizeVec3Q16(vx, vy, vz) {
+  const fx = vx / Q16_ONE;
+  const fy = vy / Q16_ONE;
+  const fz = vz / Q16_ONE;
+  const len = Math.hypot(fx, fy, fz) || 1;
+  return [toQ16(fx / len), toQ16(fy / len), toQ16(fz / len)];
+}
+
+/**
+ * Advance a ball's 3x3 Q16.16 orientation matrix by one tick of rolling (vx, vy)
+ * and side-spin (wz) angular displacement, followed by Gram-Schmidt orthonormalization.
+ */
+export function stepBallOrientationQ16(ball, ballRadiusQ16) {
+  if (!ball.orientQ16) ball.orientQ16 = createIdentityOrientQ16();
+  const r = ballRadiusQ16 / Q16_ONE;
+  const dx = ball.vx / Q16_ONE;
+  const dy = ball.vy / Q16_ONE;
+  const dist = Math.hypot(dx, dy);
+  const wz = ball.id === 0 && ball.spinSideQ16 ? (ball.spinSideQ16 / Q16_ONE) * 0.35 : 0;
+
+  if (dist < 1e-6 && Math.abs(wz) < 1e-6) return ball.orientQ16;
+
+  // Angular displacement vector omega = (-dy/r, dx/r, wz)
+  const ox = -dy / r;
+  const oy = dx / r;
+  const oz = wz;
+  const theta = Math.hypot(ox, oy, oz);
+  const ux = ox / theta;
+  const uy = oy / theta;
+  const uz = oz / theta;
+  const c = Math.cos(theta);
+  const s = Math.sin(theta);
+
+  const m = ball.orientQ16;
+  // Rotate each column vector (i = 0, 1, 2) via Rodrigues' formula
+  const next = new Array(9);
+  for (let col = 0; col < 3; col += 1) {
+    const vx = m[col] / Q16_ONE;
+    const vy = m[3 + col] / Q16_ONE;
+    const vz = m[6 + col] / Q16_ONE;
+    const dot = ux * vx + uy * vy + uz * vz;
+    const cx = uy * vz - uz * vy;
+    const cy = uz * vx - ux * vz;
+    const cz = ux * vy - uy * vx;
+    next[col] = toQ16(vx * c + cx * s + ux * dot * (1 - c));
+    next[3 + col] = toQ16(vy * c + cy * s + uy * dot * (1 - c));
+    next[6 + col] = toQ16(vz * c + cz * s + uz * dot * (1 - c));
+  }
+
+  // Gram-Schmidt orthonormalization on columns 0, 1, 2 to guarantee det(R) = 1.0
+  const [x0, x1, x2] = normalizeVec3Q16(next[0], next[3], next[6]);
+  const dotXY = mulQ16(x0, next[1]) + mulQ16(x1, next[4]) + mulQ16(x2, next[7]);
+  const [y0, y1, y2] = normalizeVec3Q16(
+    next[1] - mulQ16(dotXY, x0),
+    next[4] - mulQ16(dotXY, x1),
+    next[7] - mulQ16(dotXY, x2)
+  );
+  // z = x cross y
+  const z0 = mulQ16(x1, y2) - mulQ16(x2, y1);
+  const z1 = mulQ16(x2, y0) - mulQ16(x0, y2);
+  const z2 = mulQ16(x0, y1) - mulQ16(x1, y0);
+
+  ball.orientQ16 = [x0, y0, z0, x1, y1, z1, x2, y2, z2];
+  return ball.orientQ16;
+}

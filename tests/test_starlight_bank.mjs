@@ -267,3 +267,59 @@ test("Gate A4: 7-lesson BCA Academy drills & lowercase phonetic-locked GB Alan c
   const msg = coach.evaluateShot({ tipY: -0.45, powerPct: 60, pocketedIds: Array.of(3), firstHitId: 3 });
   assert.ok(msg.toLowerCase().includes("draw"), "Coach must recognize draw shot");
 });
+
+import { setCalledShot, declarePushOut, respondToPushOut } from "../rules/pool_modes.js";
+
+test("Gate V0: BCA Call-Pocket and 9-Ball Push-Out enforce official match rules", () => {
+  // 1. BCA 8-Ball uncalled pocket passes turn instead of keeping table
+  const balls8 = createPoolRackQ16("8ball", DEFAULT_TABLE);
+  balls8[1].pocketed = true;
+  let m8 = createMatchState("bca_8ball_v1", true);
+  m8.turnNumber = 2;
+  m8.playerGroup = "solids";
+  m8 = setCalledShot(m8, 1, "NE");
+  const out8 = evaluateTurnOutcome(
+    balls8,
+    [{ type: "ball", a: 0, b: 1 }, { type: "pocket", id: 1, pocket: "NW" }],
+    m8
+  );
+  assert.equal(out8.turn, "house", "BCA 8-Ball pot into uncalled pocket must pass turn");
+
+  // 2. BCA 9-Ball Push-Out after break avoids first-contact foul and offers table back
+  const balls9 = createPoolRackQ16("9ball", DEFAULT_TABLE);
+  let m9 = createMatchState("bca_9ball_v1", true);
+  m9 = evaluateTurnOutcome(balls9, [{ type: "ball", a: 0, b: 1 }], m9); // Legal dry break -> house turn, pushOutAvailable
+  assert.equal(m9.pushOutAvailable, true);
+  m9 = declarePushOut(m9);
+  const afterPush = evaluateTurnOutcome(balls9, [], m9); // No ball hit during push-out -> valid!
+  assert.equal(afterPush.ballInHand, false, "Push-out must not trigger a no-hit foul");
+  assert.equal(afterPush.pushOutOffer, true);
+  const passedBack = respondToPushOut(afterPush, false);
+  assert.equal(passedBack.turn, "house", "Player can pass push-out shot back to House");
+});
+
+import { CLOTH_THEMES, computeDiamondSightsQ16 } from "../web/table_craft.js";
+
+test("Gates V2-V3: Regulation table themes & 18 Diamond System sights align to 1/8-table subdivisions", () => {
+  assert.ok(CLOTH_THEMES.length >= 3, "Expected Green, Blue, and Slate cloth themes");
+  const sights = computeDiamondSightsQ16(DEFAULT_TABLE);
+  assert.equal(sights.length, 18, "Expected 12 long-rail + 6 short-rail mother-of-pearl diamonds");
+  const north = sights.filter((s) => s.rail === "N");
+  assert.equal(north.some((s) => s.index === 4), false, "Index 4 on N/S rails is occupied by side pocket");
+  assert.equal(north[0].xQ16, Math.round(DEFAULT_TABLE.widthQ16 / 8));
+});
+
+import { createIdentityOrientQ16, stepBallOrientationQ16 } from "../core/spin_physics.js";
+
+test("Gate V1: Q16.16 3x3 ball orientation matrix preserves det(R) = 1.0 across 500 rolling ticks", () => {
+  const b = { id: 9, vx: toQ16(0.14), vy: toQ16(-0.08), spinSideQ16: toQ16(0.05), orientQ16: createIdentityOrientQ16() };
+  for (let i = 0; i < 500; i += 1) {
+    stepBallOrientationQ16(b, DEFAULT_TABLE.ballRadiusQ16);
+  }
+  const m = b.orientQ16.map((v) => v / 65536);
+  const det =
+    m[0] * (m[4] * m[8] - m[5] * m[7]) -
+    m[1] * (m[3] * m[8] - m[5] * m[6]) +
+    m[2] * (m[3] * m[7] - m[4] * m[6]);
+  assert.ok(Math.abs(det - 1.0) < 0.015, `Expected orthogonal det(R) ~ 1.0, got ${det}`);
+});

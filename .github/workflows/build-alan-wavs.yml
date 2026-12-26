@@ -1,0 +1,57 @@
+name: Render GB Alan Neural Coach WAVs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "audio/coach_cues.json"
+      - ".github/workflows/build-alan-wavs.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  synthesize-alan-wavs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Piper TTS & ffmpeg
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg curl
+          python3 -m pip install --upgrade piper-tts
+
+      - name: Download en_GB-alan-medium model
+        run: |
+          mkdir -p /tmp/piper-models
+          curl -L -o /tmp/piper-models/en_GB-alan-medium.onnx https://huggingface.co
+          curl -L -o /tmp/piper-models/en_GB-alan-medium.onnx.json https://huggingface.co
+
+      - name: Synthesize <= 850 Hz low-pass filtered coaching WAVs
+        run: |
+          python3 - << 'PY'
+          import json, subprocess, pathlib
+          spec = json.loads(pathlib.Path("audio/coach_cues.json").read_text())
+          out_dir = pathlib.Path("audio/wav")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          for key, text in spec["cues"].items():
+              raw_wav = f"/tmp/{key}_raw.wav"
+              final_wav = out_dir / f"{key}.wav"
+              subprocess.run(
+                  ["piper", "--model", "/tmp/piper-models/en_GB-alan-medium.onnx", "--output_file", raw_wav],
+                  input=text.encode("utf-8"),
+                  check=True
+              )
+              subprocess.run(
+                  ["ffmpeg", "-y", "-i", raw_wav, "-af", f"lowpass=f={spec['max_hz']}", "-ar", "22050", str(final_wav)],
+                  check=True
+              )
+          PY
+
+      - name: Commit synthesized WAVs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git add audio/wav/*.wav
+          git diff --cached --quiet || (git commit -m "chore(audio): render GB Alan Piper coaching WAVs (<=850Hz)" && git push)

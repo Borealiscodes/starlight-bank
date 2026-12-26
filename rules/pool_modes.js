@@ -92,6 +92,41 @@ export function createMatchState(modeOrRuleId = "bca_8ball_v1", vsHouse = true) 
   };
 }
 
+export function setCalledShot(matchState, ballId, pocketId) {
+  return {
+    ...matchState,
+    calledBallId: ballId ?? null,
+    calledPocketId: pocketId ?? null,
+    lastSummary: ballId && pocketId
+      ? `[${matchState.ruleLabel}] Called ball ${ballId} into ${pocketId} pocket.`
+      : `[${matchState.ruleLabel}] Call cleared.`,
+  };
+}
+
+export function declarePushOut(matchState) {
+  if (!matchState.pushOutAvailable || matchState.pushOutActive) return matchState;
+  return {
+    ...matchState,
+    pushOutActive: true,
+    pushOutAvailable: false,
+    lastSummary: `[${matchState.ruleLabel}] Push-out declared — no first-hit penalty on this stroke.`,
+  };
+}
+
+export function respondToPushOut(matchState, acceptShot = true) {
+  if (!matchState.pushOutOffer) return matchState;
+  const actor = matchState.turn;
+  const opponent = actor === "player" ? "house" : "player";
+  return {
+    ...matchState,
+    pushOutOffer: false,
+    turn: acceptShot ? actor : opponent,
+    lastSummary: acceptShot
+      ? `[${matchState.ruleLabel}] ${actor === "player" ? "You" : "House"} accepted the table after push-out.`
+      : `[${matchState.ruleLabel}] ${actor === "player" ? "You" : "House"} passed the push-out shot back.`,
+  };
+}
+
 export function getLegalTargetIds(balls, matchState) {
   const active = balls.filter((b) => b.id !== 0 && !b.pocketed);
   if (active.length === 0) return [];
@@ -164,7 +199,8 @@ export function evaluateTurnOutcome(balls, shotEvents, matchState) {
       .filter((b) => b.id !== 0 && (!b.pocketed || pocketedIds.includes(b.id)))
       .map((b) => b.id);
     const requiredFirst = preShotActive.length > 0 ? Math.min(...preShotActive) : 9;
-    const badFirstHit = firstHitId === null || firstHitId !== requiredFirst;
+    const isPush = Boolean(matchState.pushOutActive);
+    const badFirstHit = !isPush && (firstHitId === null || firstHitId !== requiredFirst);
     const foul = cueScratched || badFirstHit;
     const nineDropped = pocketedIds.includes(9);
 
@@ -202,8 +238,21 @@ export function evaluateTurnOutcome(balls, shotEvents, matchState) {
       return next;
     }
 
+    const spec9 = getRuleSpec(matchState.ruleId) || RULE_MANIFESTS.bca_9ball_v1;
+    if (isPush) {
+      next.turn = opponent;
+      next.pushOutAvailable = false;
+      next.pushOutActive = false;
+      next.pushOutOffer = true;
+      next.turnNumber += 1;
+      next.lastSummary = `[${matchState.ruleLabel}] Push-out complete. ${opponent} may shoot or pass it back.`;
+      return next;
+    }
+    next.pushOutAvailable = Boolean(matchState.turnNumber === 1 && spec9.push_out_after_break);
+    next.pushOutActive = false;
     next.turn = opponent;
-    next.lastSummary = `Clean safety/miss. Turn passes to ${opponent}.`;
+    next.turnNumber += 1;
+    next.lastSummary = `[${matchState.ruleLabel}] No ball pocketed. Turn passes to ${opponent}.`;
     return next;
   }
 
@@ -266,9 +315,14 @@ export function evaluateTurnOutcome(balls, shotEvents, matchState) {
     }
 
     const activeGroup = actor === "player" ? next.playerGroup : next.houseGroup;
-    const pottedOwn =
-      !activeGroup ||
-      objectPots.some((id) => (activeGroup === "solids" ? id <= 7 : id >= 9));
+    const matchesCall = (ev) => {
+      if (!spec.call_pocket_object_balls || matchState.turnNumber === 1) return true;
+      if (!matchState.calledBallId || !matchState.calledPocketId) return true;
+      return ev.id === matchState.calledBallId && ev.pocket === matchState.calledPocketId;
+    };
+    const pottedOwn = pocketedEvents.some(
+      (ev) => ev.id !== 0 && ev.id !== 8 && (!activeGroup || (activeGroup === "solids" ? ev.id <= 7 : ev.id >= 9)) && matchesCall(ev)
+    );
 
     if (pottedOwn) {
       next.lastSummary = `${actorLabel} pocketed ball(s) ${objectPots.join(", ")} and stay(s) at the table.`;

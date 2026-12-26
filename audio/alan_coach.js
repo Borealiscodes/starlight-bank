@@ -1,7 +1,7 @@
 /**
- * Slot 10 (v2.6): Friendly BCA-Style GB Alan Instructor & Lowercase Phonetic Lock
+ * Slot 10 (v2.7): Friendly BCA-Style GB Alan Instructor (CI Piper WAV + aria-live Fallback)
  * File: audio/alan_coach.js
- * Zero dependencies | Lowercase TTS phonetic hygiene (Gate A4)
+ * Zero dependencies | Lowercase TTS phonetic hygiene (Gate A4 & Gate V4)
  */
 
 const PHONETIC_REPLACEMENTS = Object.freeze([
@@ -28,14 +28,19 @@ export function normalizeForAlanTTS(text) {
 export class AlanCoach {
   constructor() {
     this.voiceEnabled = false;
+    this.activeAudio = null;
   }
 
   toggleVoice() {
     this.voiceEnabled = !this.voiceEnabled;
+    if (!this.voiceEnabled && this.activeAudio) {
+      try { this.activeAudio.pause(); } catch (_) {}
+    }
     return this.voiceEnabled;
   }
 
-  evaluateShot(telemetry) {
+  /** Return { cueKey, text } for friendly post-shot coaching. */
+  evaluateShotDetailed(telemetry) {
     const {
       tipY = 0,
       tipX = 0,
@@ -50,39 +55,67 @@ export class AlanCoach {
     const objectPots = pocketedIds.filter((id) => id !== 0);
 
     if (cueScratched) {
-      return "Unlucky scratch—try half a tip below center next time so the cue ball holds along the ninety-degree tangent line.";
+      return {
+        cueKey: "scratch_tip",
+        text: "Unlucky scratch—try half a tip below center next time so the cue ball holds along the ninety-degree tangent line.",
+      };
     }
     if (elevationDeg >= 35 && firstHitId !== null) {
-      return elevationDeg > 65
-        ? "Lovely masse curve around the blocker—steady bridge and smooth follow-through."
-        : "Clean elevated jump over the obstacle—nicely judged pace.";
+      return {
+        cueKey: "drill_7_jump_masse",
+        text: elevationDeg > 65
+          ? "Lovely masse curve around the blocker—steady bridge and smooth follow-through."
+          : "Clean elevated jump over the obstacle—nicely judged pace.",
+      };
     }
     if (objectPots.length > 0 && powerPct <= 48) {
-      return "Textbook pocket speed—the ball dropped softly into the heart of the pocket, leaving easy shape.";
+      return {
+        cueKey: "pot_pace",
+        text: "Textbook pocket speed—the ball dropped softly into the heart of the pocket, leaving easy shape.",
+      };
     }
     if (objectPots.length > 0 && tipY <= -0.35) {
-      return "Crisp draw stroke—one tip low pulled the cue ball right back across the felt after contact.";
+      return {
+        cueKey: "pot_draw",
+        text: "Crisp draw stroke—one tip low pulled the cue ball right back across the felt after contact.",
+      };
     }
     if (objectPots.length > 0 && Math.abs(tipX) >= 0.25) {
-      return "Well-judged english—notice how that side spin shaped your rebound angle off the cushion.";
+      return {
+        cueKey: "pot_english",
+        text: "Well-judged english—notice how that side spin shaped your rebound angle off the cushion.",
+      };
     }
     if (objectPots.length > 0) {
-      return "Nicely potted—keep your stroke smooth and watch where the ninety-degree tangent line sends the cue ball.";
+      return {
+        cueKey: "pot_clean",
+        text: "Nicely potted—keep your stroke smooth and watch where the ninety-degree tangent line sends the cue ball.",
+      };
     }
     if (firstHitId === null) {
-      return "Missed contact—line up the ghost-ball circle two radii behind your target ball before stroking.";
+      return {
+        cueKey: null,
+        text: "Missed contact—line up the ghost-ball circle two radii behind your target ball before stroking.",
+      };
     }
     if (bounces >= 2) {
-      return "Good multi-rail bank read—try toggling mirror unfold to check the straight-line geometry.";
+      return {
+        cueKey: "drill_1_bank",
+        text: "Good multi-rail bank read—try toggling mirror unfold to check the straight-line geometry.",
+      };
     }
-    return "Solid hit—adjust your aim a fraction and keep your cue level through the ball.";
+    return {
+      cueKey: null,
+      text: "Solid hit—adjust your aim a fraction and keep your cue level through the ball.",
+    };
   }
 
-  speak(rawMessage) {
-    const phoneticText = normalizeForAlanTTS(rawMessage);
-    if (!this.voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) {
-      return phoneticText;
-    }
+  evaluateShot(telemetry) {
+    return this.evaluateShotDetailed(telemetry).text;
+  }
+
+  speakFallbackWebSpeech(phoneticText) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(phoneticText);
@@ -90,9 +123,31 @@ export class AlanCoach {
       utter.rate = 0.94;
       utter.pitch = 0.95;
       window.speechSynthesis.speak(utter);
-    } catch (_) {
-      // Ignore if speechSynthesis is restricted
+    } catch (_) {}
+  }
+
+  /**
+   * Play pre-rendered Piper en_GB-alan-medium .wav when available, falling back
+   * gracefully to browser speechSynthesis while aria-live displays rawMessage.
+   */
+  speak(rawMessage, cueKey = null) {
+    const phoneticText = normalizeForAlanTTS(rawMessage);
+    if (!this.voiceEnabled || typeof window === "undefined") return phoneticText;
+
+    if (cueKey && typeof Audio !== "undefined") {
+      try {
+        if (this.activeAudio) this.activeAudio.pause();
+        const wav = new Audio(`./audio/wav/${cueKey}.wav`);
+        this.activeAudio = wav;
+        wav.play().catch(() => this.speakFallbackWebSpeech(phoneticText));
+        return phoneticText;
+      } catch (_) {
+        this.speakFallbackWebSpeech(phoneticText);
+        return phoneticText;
+      }
     }
+
+    this.speakFallbackWebSpeech(phoneticText);
     return phoneticText;
   }
 }
