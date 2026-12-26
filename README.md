@@ -33,12 +33,23 @@ Successor to the archived CLI prototype [`admissible-billiards`](https://github.
 
 ---
 
-## 🚀 Next Trajectory: Warped Pool Hall & `GB Alan` Sharking Engine
+## 🚀 Roadmap: `v2.6` BCA Academy & Future Warped Pool Hall
 
-With `starlight-bank` (`v2.5`) established as a calm Euclidean baseline, future exploration moves to a dedicated successor repository featuring:
+### Phase 1 — `starlight-bank` `v2.6` (Teaching the Felt)
+Before warping the table geometry, `v2.6` expands this repository into an interactive, BCA-inspired billiards academy (detailed in `docs/PREPRINT_V2_6_CUE_PHYSICS_AND_BCA_APA_MANIFESTS.md`):
+1. **Asymmetric Corner vs. Side Pockets (`core/q16_billiards.js`):** Replaces uniform pocket circles with wider `45°` corner funnels (`cornerPocketRadiusQ16 = 0.31`) and tighter perpendicular side throats (`sidePocketRadiusQ16 = 0.23` with an approach-angle gate) so corner pockets play more forgivingly than side pockets, just like a real table.
+2. **`Q16.16` 3D Cue-Tip Spin & Elevation (`core/spin_physics.js`):** Models cue-tip offset (`tipX, tipY`) and elevation (`θ`) for **follow, stun, draw, running/check english, squirt, jumps, and curved massé arcs**.
+3. **Interactive 7-Lesson Academy & Vector Overlays (`modes/academy_drills.js`):** Visualizes ghost-ball contact circles, `90°` stun tangent lines, follow/draw curves, speed landing halos, and rail-throw cones across seven progressive drills (banks, pace control, tangent-line stun, follow/draw, english, caroms, and jump/massé escapes).
+4. **Machine-Readable BCA & APA `JSONL` Rule Manifests (`manifests/bca_apa_rules.jsonl`):** Separates official **BCA/WPA** rules (call-pocket, open table after break, 9-ball push-out & 3-foul rule) from **APA** rules (take-what-you-make, `8`-on-break win, uncalled object-ball pockets, `1–2` point 9-ball race) with live rule citations in `aria-live`.
+5. **Friendly `GB Alan` Instructor (`audio/alan_coach.js`):** Debuts offline `Piper en_GB-alan-medium` (with lowercase phonetic locks and `aria-live="polite"` text parity) as a patient, encouraging BCA-style teacher before his trash-talking turn.
+
+### Phase 2 — Successor Repository: Warped Pool Hall & `GB Alan` Sharking Engine
+Once `v2.6` completes the Euclidean teaching baseline, future exploration moves to a dedicated successor repository featuring:
 1. **`WASD` Spatial Cue-Stance Kernel (`core/wasd_walker.js`):** Walk the table perimeter in `Q16.16` coordinates while local metric warps (`ds² = dx² + κ(x, y) dy²`) bend shot trajectories in real time.
 2. **Dual-Mode `GB Alan` Sharking (`Prescripted` vs. Live `Qwen2.5-0.5B-Instruct`):** Dryly sarcastic British commentary (`en_GB-alan-medium` + `aria-live="polite"`) alongside bounded `0.5B` LLM physics warps governed by deterministic falsification gates (`Gates W1–W5`).
 3. **Dubstep-Warped *Undertale* Leitmotif (`<= 850 Hz`):** Half-time LFO sub-wobble modulation (`110–420 Hz`) coupled to table curvature.
+
+---
 
 ---
 
