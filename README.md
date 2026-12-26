@@ -68,7 +68,7 @@ Open `http://127.0.0` in a browser, and run unit checks with `node --test tests/
 
 ## Lineage
 
-- **Maintainer:** Borealis Serenity Hedling (`Borealiscodes`)
 - **Predecessor:** `Borealiscodes/admissible-billiards` (archived `Ledger 1` / `Ledger 2` CLI receipt prototype)
 - **Mathematical touchstone:** Flyxion, *Quadratic Invariants and Relational Distance* (December 2026)
+- **Serhii Herasymov (xcontcom):** Author of billiard-fractals (including commit 5563000 distinguishing complementary-symmetric Rote sequences, Sturmian first differences, and positive-sine label polarity) and co-evolutionary cellular automata in initial-state-evolution.
 - **License:** MIT
