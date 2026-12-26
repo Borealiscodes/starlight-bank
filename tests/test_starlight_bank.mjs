@@ -76,8 +76,8 @@ test("Sorensen-Dice dissimilarity violates triangle inequality on {1}, {2}, {1, 
   const check = verifyDiceTriangleViolation();
   assert.equal(check.ab, 1);
   assert.ok(Math.abs(check.ac - 1 / 3) < 1e-12);
-  assert.ok(Math.abs(check.bc - 1 / 3) < 1e-12);
-  assert.equal(check.violatesTriangle, true);
+  assert.ok(Math.abs(check.cb - 1 / 3) < 1e-12);
+  assert.equal(check.satisfiesTriangleInequality, false);
 });
 
 test("Hyperbolic identities and Lorentz boost preserve Minkowski interval", () => {
