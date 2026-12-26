@@ -124,7 +124,7 @@ export function verifyDiceTriangleViolation() {
   const ab = compareHitMasks(0b001, 0b010).sorensenDiceDissimilarity;
   const ac = compareHitMasks(0b001, 0b011).sorensenDiceDissimilarity;
   const cb = compareHitMasks(0b011, 0b010).sorensenDiceDissimilarity;
-  return {
+    return {
     ab,
     ac,
     cb,
