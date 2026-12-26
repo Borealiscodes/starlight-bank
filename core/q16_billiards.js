@@ -262,6 +262,8 @@ export function stepMultiBallQ16(balls, table = DEFAULT_TABLE) {
     if (b.pocketed) continue;
     b.x = addQ16(b.x, b.vx);
     b.y = addQ16(b.y, b.vy);
+    b.rollX = addQ16(b.rollX || 0, b.vx);
+    b.rollY = addQ16(b.rollY || 0, b.vy);
     b.unfoldedX = addQ16(b.unfoldedX, b.vx * b.flipX);
     b.unfoldedY = addQ16(b.unfoldedY, b.vy * b.flipY);
 
