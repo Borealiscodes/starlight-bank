@@ -156,7 +156,7 @@
     <div class="controls">
       <button id="btn-shoot" type="button">Shoot (Space)</button>
       <button id="btn-reset" type="button">Reset Ball (R)</button>
-      <button id="btn-mirror" type="button" aria-pressed="true">Mirror Unfold: ON</button>
+      <button id="btn-mirror" type="button" aria-pressed="false">Mirror Unfold: OFF (M)</button>
       <button id="btn-audio" type="button" aria-pressed="false">Audio: OFF (&le; 850 Hz)</button>
       <select id="sel-mode" aria-label="Game mode" style="background:var(--panel);color:var(--ivory);border:1.5px solid var(--muted);border-radius:4px;padding:8px 10px;font:inherit;font-size:0.82rem;">
         <option value="free">Free Bank</option>
@@ -206,7 +206,7 @@
     const maxLaunchSpeed = 0.24;
     const refVxQ16 = toQ16(0.15), refVyQ16 = toQ16(-0.06);
 
-    let aimDeg = -24, powerPct = 70, showMirror = true, dragging = false;
+    let aimDeg = -24, powerPct = 70, showMirror = false, dragging = false;
     let balls = createPoolRackQ16(selMode.value, DEFAULT_TABLE);
     let match = createMatchState(selMode.value, selMode.value !== "free");
     let moving = false, shotEvents = [], bounceCount = 0;
@@ -428,7 +428,7 @@ btnReset.addEventListener("click", () => resetRack(true));
 btnMirror.addEventListener("click", () => {
 showMirror = !showMirror;
 btnMirror.setAttribute("aria-pressed", String(showMirror));
-btnMirror.textContent = "Mirror Unfold: " + (showMirror ? "ON" : "OFF");
+btnMirror.textContent = "Mirror Unfold: " + (showMirror ? "ON (M)" : "OFF (M)");
 announceStatus(statusEl, "Mirror unfold lattice " + (showMirror ? "enabled." : "hidden."));
 });
 btnAudio.addEventListener("click", () => {
@@ -444,6 +444,7 @@ else if (e.key === "ArrowUp") { powerPct = Math.min(100, powerPct + 5); updateRe
 else if (e.key === "ArrowDown") { powerPct = Math.max(15, powerPct - 5); updateReadouts(); }
 else if (e.key === " ") { e.preventDefault(); if (match.turn === "player") strikeCue(); }
 else if (e.key === "r" || e.key === "R") { resetRack(true); }
+      else if (e.key === "m" || e.key === "M") { btnMirror.click(); }
 });
 resetRack(false);
 window.requestAnimationFrame(loop);
