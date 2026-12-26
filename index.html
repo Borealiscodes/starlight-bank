@@ -245,7 +245,7 @@
     }
 
     function strikeCue() {
-      if (moving || match.winner) return;
+      if (moving || match.winner || match.ballInHand) return;
       const c = cueBall();
       const { vxQ16, vyQ16 } = launchVelocityQ16();
       c.vx = vxQ16; c.vy = vyQ16;
