@@ -472,7 +472,109 @@ else if (e.key === "r" || e.key === "R") { resetRack(true); }
 });
 resetRack(false);
 window.requestAnimationFrame(loop);
-</script>
+
+    // v2.5.1 Guaranteed Ball-in-Hand (B) button + touch/pointer spot drag
+    const btnPlaceBall = document.createElement("button");
+    btnPlaceBall.id = "btn-place-ball";
+    btnPlaceBall.type = "button";
+    btnPlaceBall.textContent = "Ball-in-Hand (B)";
+    btnReset.insertAdjacentElement("afterend", btnPlaceBall);
+
+    const btnLockSpot = document.createElement("button");
+    btnLockSpot.id = "btn-lock-spot";
+    btnLockSpot.type = "button";
+    btnLockSpot.textContent = "Confirm Spot (Enter)";
+    btnLockSpot.style.display = "none";
+    btnLockSpot.style.borderColor = "#6ee7b7";
+    btnLockSpot.style.color = "#6ee7b7";
+    btnPlaceBall.insertAdjacentElement("afterend", btnLockSpot);
+
+    let activeSpotDrag = false;
+    function spotCueFromClient(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const pad = showMirror ? 1 : 0;
+      const span = 1 + pad * 2;
+      const px = ((clientX - rect.left) / rect.width) * (span * tableW) - pad * tableW;
+      const py = ((clientY - rect.top) / rect.height) * (span * tableH) - pad * tableH;
+      const r = fromQ16(DEFAULT_TABLE.ballRadiusQ16);
+      const cx = Math.max(r * 1.2, Math.min(tableW - r * 1.2, px));
+      const cy = Math.max(r * 1.2, Math.min(tableH - r * 1.2, py));
+      const overlaps = balls.some(b => b.id !== 0 && !b.pocketed && Math.hypot(fromQ16(b.x) - cx, fromQ16(b.y) - cy) < r * 2.1);
+      if (overlaps) {
+        announceStatus(statusEl, "Too close to another ball — drag to an open spot.");
+        return;
+      }
+      const c = cueBall();
+      c.x = toQ16(cx); c.y = toQ16(cy);
+      c.unfoldedX = c.x; c.unfoldedY = c.y;
+      foldedTrail = [{ x: cx, y: cy }];
+      unfoldedTrail = [{ x: cx, y: cy }];
+      announceStatus(statusEl, "Cue ball at (" + cx.toFixed(1) + ", " + cy.toFixed(1) + "). Drag to move, then tap Confirm Spot.");
+      updateReadouts();
+    }
+
+    function syncBihButtons() {
+      const show = Boolean(match.ballInHand && match.turn === "player");
+      btnLockSpot.style.display = show ? "inline-block" : "none";
+      btnPlaceBall.setAttribute("aria-pressed", String(show));
+    }
+
+    function finishSpotting() {
+      if (!match.ballInHand) return;
+      match.ballInHand = false;
+      activeSpotDrag = false;
+      syncBihButtons();
+      announceStatus(statusEl, "Cue ball locked. Drag on table to aim.");
+    }
+
+    btnPlaceBall.addEventListener("click", () => {
+      if (moving || match.winner) return;
+      match.turn = "player";
+      match.ballInHand = !match.ballInHand;
+      syncBihButtons();
+      announceStatus(statusEl, match.ballInHand ? "Ball-in-Hand active: drag on felt to move cue ball, then tap Confirm Spot." : "Ball-in-Hand locked.");
+    });
+
+    btnLockSpot.addEventListener("click", finishSpotting);
+    canvas.addEventListener("dblclick", () => { if (match.ballInHand && match.turn === "player") finishSpotting(); });
+
+    canvas.addEventListener("pointerdown", e => {
+      if (!match.ballInHand || match.turn !== "player" || moving) return;
+      e.stopImmediatePropagation();
+      activeSpotDrag = true;
+      if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+      spotCueFromClient(e.clientX, e.clientY);
+    }, true);
+
+    canvas.addEventListener("pointermove", e => {
+      if (!activeSpotDrag || !match.ballInHand) return;
+      e.stopImmediatePropagation();
+      spotCueFromClient(e.clientX, e.clientY);
+    }, true);
+
+    canvas.addEventListener("pointerup", () => { activeSpotDrag = false; }, true);
+
+    canvas.addEventListener("touchstart", e => {
+      if (!match.ballInHand || match.turn !== "player" || moving) return;
+      e.preventDefault();
+      activeSpotDrag = true;
+      if (e.touches[0]) spotCueFromClient(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+    canvas.addEventListener("touchmove", e => {
+      if (!activeSpotDrag || !match.ballInHand) return;
+      e.preventDefault();
+      if (e.touches[0]) spotCueFromClient(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+    window.addEventListener("touchend", () => { activeSpotDrag = false; });
+    window.addEventListener("keydown", e => {
+      if (e.key === "b" || e.key === "B") btnPlaceBall.click();
+      else if (e.key === "Enter" && match.ballInHand && match.turn === "player") finishSpotting();
+    });
+
+    window.setInterval(syncBihButtons, 250);
+  </script>
 </body>
 </html>
 
