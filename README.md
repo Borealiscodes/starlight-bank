@@ -1,4 +1,4 @@
-# starlight-bank (v1.0 Live Baseline 🎱✨)
+# starlight-bank (v2.5 Live Baseline 🎱✨)
 
 **🎱 Live Table:** [Launch `borealiscodes.github.io/starlight-bank/`](https://borealiscodes.github.io/starlight-bank/)
 
