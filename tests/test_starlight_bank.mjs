@@ -323,3 +323,16 @@ test("Gate V1: Q16.16 3x3 ball orientation matrix preserves det(R) = 1.0 across 
     m[2] * (m[3] * m[7] - m[4] * m[6]);
   assert.ok(Math.abs(det - 1.0) < 0.015, `Expected orthogonal det(R) ~ 1.0, got ${det}`);
 });
+
+test("Gate V4: GB Alan coach cue manifest uses <= 850 Hz ceiling, lowercase phonetic text & graceful offline fallback", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../audio/coach_cues.json", import.meta.url), "utf8"));
+  assert.equal(manifest.voice, "en_GB-alan-medium");
+  assert.ok(manifest.max_hz <= 850);
+  for (const [key, line] of Object.entries(manifest.cues)) {
+    assert.equal(/[A-Z]{2,}/.test(line), false, `Cue ${key} must not contain uppercase initialisms`);
+  }
+  const coach = new AlanCoach();
+  coach.toggleVoice();
+  const spoken = coach.speak("Lovely mass\u00E9 shot!", "drill_7_jump_masse");
+  assert.ok(spoken.includes("mah-say"));
+});
