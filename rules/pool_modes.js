@@ -1,0 +1,340 @@
+/**
+ * Slot 7 (v2.0): 8-Ball & 9-Ball Rule Referee + Deterministic House AI Opponent
+ * File: rules/pool_modes.js
+ * Zero dependencies | Operates on Q16.16 ball states from core/q16_billiards.js
+ */
+
+import {
+  DEFAULT_TABLE,
+  fromQ16,
+  toQ16,
+  getTablePocketsQ16,
+} from "../core/q16_billiards.js";
+
+/** Create initial match state for "free", "8ball", or "9ball". */
+export function createMatchState(mode = "8ball", vsHouse = true) {
+  return {
+    mode, // "free" | "8ball" | "9ball"
+    vsHouse, // true = Player vs. House AI, false = Solo / Pass-and-Play
+    turn: "player", // "player" | "house"
+    playerGroup: null, // null | "solids" | "stripes" (8-ball only)
+    houseGroup: null,
+    ballInHand: false,
+    winner: null, // null | "player" | "house"
+    turnNumber: 1,
+    lastSummary: "Break shot ready.",
+  };
+}
+
+/** Determine which object ball IDs are legal first contacts for the active player. */
+export function getLegalTargetIds(balls, matchState) {
+  const active = balls.filter((b) => b.id !== 0 && !b.pocketed);
+  if (active.length === 0) return [];
+
+  if (matchState.mode === "9ball") {
+    const lowestId = Math.min(...active.map((b) => b.id));
+    return [lowestId];
+  }
+
+  if (matchState.mode === "8ball") {
+    const group = matchState.turn === "player" ? matchState.playerGroup : matchState.houseGroup;
+    if (!group) {
+      // Open table: any ball except the 8-ball is legal
+      const nonEight = active.filter((b) => b.id !== 8).map((b) => b.id);
+      return nonEight.length > 0 ? nonEight :;
+    }
+    const groupBalls = active
+      .filter((b) => (group === "solids" ? b.id >= 1 && b.id <= 7 : b.id >= 9 && b.id <= 15))
+      .map((b) => b.id);
+    return groupBalls.length > 0 ? groupBalls :;
+  }
+
+  return active.map((b) => b.id);
+}
+
+/**
+ * Evaluate all events emitted during a completed shot and advance turn/group/win state.
+ * @param {Array} balls - Current Q16.16 ball array after shot stops
+ * @param {Array} shotEvents - Accumulated events from stepMultiBallQ16
+ * @param {Object} matchState - Current match state
+ */
+export function evaluateTurnOutcome(balls, shotEvents, matchState) {
+  if (matchState.mode === "free" || matchState.winner) {
+    return {
+      ...matchState,
+      turnNumber: matchState.turnNumber + 1,
+      lastSummary: "Free-table shot complete.",
+    };
+  }
+
+  const next = { ...matchState, ballInHand: false };
+  const actor = matchState.turn;
+  const opponent = actor === "player" ? "house" : "player";
+  const actorLabel = actor === "player" ? "You" : "House";
+
+  // Find first object ball struck by cue ball (id 0)
+  const firstHitEv = shotEvents.find((ev) => ev.type === "ball" && (ev.a === 0 || ev.b === 0));
+  const firstHitId = firstHitEv ? (firstHitEv.a === 0 ? firstHitEv.b : firstHitEv.a) : null;
+
+  // Check pocketed balls during this shot
+  const pocketedEvents = shotEvents.filter((ev) => ev.type === "pocket");
+  const pocketedIds = pocketedEvents.map((ev) => ev.id);
+  const cueScratched = pocketedIds.includes(0);
+
+  // Restore cue ball to head spot if scratched
+  if (cueScratched) {
+    const cue = balls.find((b) => b.id === 0);
+    if (cue) {
+      cue.pocketed = false;
+      cue.x = toQ16(2.0);
+      cue.y = toQ16(2.0);
+      cue.vx = 0;
+      cue.vy = 0;
+    }
+  }
+
+  // Evaluate 9-Ball Rules
+  if (matchState.mode === "9ball") {
+    const preShotActive = balls
+      .filter((b) => b.id !== 0 && (!b.pocketed || pocketedIds.includes(b.id)))
+      .map((b) => b.id);
+    const requiredFirst = preShotActive.length > 0 ? Math.min(...preShotActive) : 9;
+    const badFirstHit = firstHitId === null || firstHitId !== requiredFirst;
+    const foul = cueScratched || badFirstHit;
+    const nineDropped = pocketedIds.includes(9);
+
+    if (nineDropped) {
+      if (foul) {
+        // Re-spot 9-ball on foul and pass ball-in-hand
+        const nine = balls.find((b) => b.id === 9);
+        if (nine) {
+          nine.pocketed = false;
+          nine.x = toQ16(5.8);
+          nine.y = toQ16(2.0);
+        }
+        next.turn = opponent;
+        next.ballInHand = true;
+        next.lastSummary = `${actorLabel} fouled on the 9-ball; 9 re-spotted, ${opponent} gets ball-in-hand.`;
+        return next;
+      }
+      next.winner = actor;
+      next.lastSummary = `${actorLabel} legally pocketed the 9-ball to win the rack!`;
+      return next;
+    }
+
+    if (foul) {
+      next.turn = opponent;
+      next.ballInHand = true;
+      next.lastSummary = cueScratched
+        ? `${actorLabel} scratched! ${opponent} has ball-in-hand.`
+        : `${actorLabel} missed the ${requiredFirst}-ball first. Foul — ${opponent} turn.`;
+      return next;
+    }
+
+    const legalPots = pocketedIds.filter((id) => id !== 0);
+    if (legalPots.length > 0) {
+      next.lastSummary = `${actorLabel} pocketed ball(s) ${legalPots.join(", ")} and keep(s) the table.`;
+      return next;
+    }
+
+    next.turn = opponent;
+    next.lastSummary = `Clean safety/miss. Turn passes to ${opponent}.`;
+    return next;
+  }
+
+  // Evaluate 8-Ball Rules
+  const actorGroup = actor === "player" ? matchState.playerGroup : matchState.houseGroup;
+  const preShotGroupRemaining = balls.filter((b) => {
+    const wasActive = !b.pocketed || pocketedIds.includes(b.id);
+    if (!wasActive || b.id === 0 || b.id === 8) return false;
+    if (!actorGroup) return true;
+    return actorGroup === "solids" ? b.id <= 7 : b.id >= 9;
+  }).length;
+
+  const eightDropped = pocketedIds.includes(8);
+  const badFirstHit =
+    firstHitId === null ||
+    (actorGroup &&
+      preShotGroupRemaining > 0 &&
+      (actorGroup === "solids" ? firstHitId > 7 : firstHitId < 9)) ||
+    (!actorGroup && firstHitId === 8 && preShotGroupRemaining > 0);
+
+  const foul = cueScratched || badFirstHit;
+
+  if (eightDropped) {
+    if (foul || preShotGroupRemaining > 0) {
+      next.winner = opponent;
+      next.lastSummary = `${actorLabel} pocketed the 8-ball early or on a foul — ${opponent} wins!`;
+      return next;
+    }
+    next.winner = actor;
+    next.lastSummary = `${actorLabel} cleared the table and sank the 8-ball to win!`;
+    return next;
+  }
+
+  if (foul) {
+    next.turn = opponent;
+    next.ballInHand = true;
+    next.lastSummary = cueScratched
+      ? `${actorLabel} scratched! ${opponent} gets ball-in-hand.`
+      : `${actorLabel} failed to hit a legal ball first. Turn passes to ${opponent}.`;
+    return next;
+  }
+
+  const objectPots = pocketedIds.filter((id) => id !== 0 && id !== 8);
+  if (objectPots.length > 0) {
+    // Claim solids/stripes if table was open (and not on break shot turn 1)
+    if (!actorGroup && matchState.turnNumber > 1) {
+      const claimed = objectPots[0] <= 7 ? "solids" : "stripes";
+      const other = claimed === "solids" ? "stripes" : "solids";
+      if (actor === "player") {
+        next.playerGroup = claimed;
+        next.houseGroup = other;
+      } else {
+        next.houseGroup = claimed;
+        next.playerGroup = other;
+      }
+      next.lastSummary = `${actorLabel} claimed ${claimed} and continue(s) shooting.`;
+      next.turnNumber += 1;
+      return next;
+    }
+
+    const activeGroup = actor === "player" ? next.playerGroup : next.houseGroup;
+    const pottedOwn =
+      !activeGroup ||
+      objectPots.some((id) => (activeGroup === "solids" ? id <= 7 : id >= 9));
+
+    if (pottedOwn) {
+      next.lastSummary = `${actorLabel} pocketed ball(s) ${objectPots.join(", ")} and stay(s) at the table.`;
+      next.turnNumber += 1;
+      return next;
+    }
+  }
+
+  next.turn = opponent;
+  next.turnNumber += 1;
+  next.lastSummary = `No object ball pocketed. Turn passes to ${opponent}.`;
+  return next;
+}
+
+/**
+ * Deterministic House AI opponent: evaluates direct cuts and 1-rail bank shots
+ * into all 6 pockets and returns the highest-scoring legal shot.
+ */
+export function chooseHouseShot(balls, matchState, table = DEFAULT_TABLE) {
+  const cue = balls.find((b) => b.id === 0);
+  if (!cue) return { aimDeg: 0, powerPct: 60, reason: "House break shot." };
+
+  const legalIds = getLegalTargetIds(balls, matchState);
+  const targets = balls.filter((b) => legalIds.includes(b.id) && !b.pocketed);
+  if (targets.length === 0) {
+    return { aimDeg: 0, powerPct: 50, reason: "House aligns center table." };
+  }
+
+  const cueX = fromQ16(cue.x);
+  const cueY = fromQ16(cue.y);
+  const ballR = fromQ16(table.ballRadiusQ16);
+  const W = fromQ16(table.widthQ16);
+  const H = fromQ16(table.heightQ16);
+  const pockets = getTablePocketsQ16(table).map((p) => ({
+    id: p.id,
+    label: p.label,
+    x: fromQ16(p.x),
+    y: fromQ16(p.y),
+  }));
+
+  let best = null;
+
+  for (const t of targets) {
+    const tx = fromQ16(t.x);
+    const ty = fromQ16(t.y);
+
+    for (const p of pockets) {
+      // Candidate 1: Direct cut shot toward pocket p
+      // Candidate 2 & 3: 1-rail mirror bank shots across north (y=0) and south (y=H) rails
+      const mirrorPockets = [
+        { x: p.x, y: p.y, bank: false, desc: `direct into ${p.label}` },
+        { x: p.x, y: -p.y, bank: true, desc: `1-rail north bank to ${p.label}` },
+        { x: p.x, y: 2 * H - p.y, bank: true, desc: `1-rail south bank to ${p.label}` },
+      ];
+
+      for (const mp of mirrorPockets) {
+        const toPocketX = mp.x - tx;
+        const toPocketY = mp.y - ty;
+        const distToPocket = Math.hypot(toPocketX, toPocketY);
+        if (distToPocket < 0.05) continue;
+
+        const dirX = toPocketX / distToPocket;
+        const dirY = toPocketY / distToPocket;
+
+        // Ghost ball position 2*R behind target ball opposite pocket line
+        const ghostX = tx - dirX * (2 * ballR);
+        const ghostY = ty - dirY * (2 * ballR);
+
+        // Skip ghost positions outside cushions
+        if (ghostX < ballR || ghostX > W - ballR || ghostY < ballR || ghostY > H - ballR) {
+          continue;
+        }
+
+        const cueToGhostX = ghostX - cueX;
+        const cueToGhostY = ghostY - cueY;
+        const distCueToGhost = Math.hypot(cueToGhostX, cueToGhostY);
+        if (distCueToGhost < 0.05) continue;
+
+const shotDirX = cueToGhostX / distCueToGhost;
+const shotDirY = cueToGhostY / distCueToGhost;
+// Cut angle cosine: 1.0 = straight-in, <= 0 = impossible back-cut
+const cutCos = shotDirX * dirX + shotDirY * dirY;
+if (cutCos <= 0.22) continue;
+// Penalize obstructed cue-to-ghost lanes
+let blocked = false;
+for (const other of balls) {
+if (other.pocketed || other.id === 0 || other.id === t.id) continue;
+const ox = fromQ16(other.x) - cueX;
+const oy = fromQ16(other.y) - cueY;
+const proj = ox * shotDirX + oy * shotDirY;
+if (proj > 0 && proj < distCueToGhost) {
+const perpSq = ox * ox + oy * oy - proj * proj;
+if (perpSq < (2.05 * ballR) * (2.05 * ballR)) {
+blocked = true;
+break;
+}
+}
+}
+if (blocked) continue;
+const bankPenalty = mp.bank ? 0.68 : 1.0;
+const score = (cutCos * bankPenalty) / (1 + 0.18 * (distCueToGhost + distToPocket));
+if (!best || score > best.score) {
+const aimDeg = Math.round((Math.atan2(shotDirY, shotDirX) * 180) / Math.PI);
+const powerPct = Math.max(
+35,
+Math.min(92, Math.round(38 + (distCueToGhost + distToPocket) * 7.5))
+);
+best = {
+score,
+aimDeg,
+powerPct,
+targetId: t.id,
+pocketId: p.id,
+reason: House aims at ball ${t.id} (${mp.desc}) at ${aimDeg}\u00B0, ${powerPct}% power.,
+};
+}
+}
+}
+}
+if (best) return best;
+// Fallback: aim gently toward the first legal target ball
+const fallback = targets[0];
+const aimDeg = Math.round(
+(Math.atan2(fromQ16(fallback.y) - cueY, fromQ16(fallback.x) - cueX) * 180) / Math.PI
+);
+return {
+score: 0,
+aimDeg,
+powerPct: 55,
+targetId: fallback.id,
+pocketId: null,
+reason: House plays a soft safety toward ball ${fallback.id} at ${aimDeg}\u00B0.,
+};
+}
+
