@@ -271,6 +271,39 @@
       document.getElementById("out-qm").textContent = fromQ16(cmp.lorentzQ16).toFixed(3);
     }
 
+    const ballPoles = new Map();
+    function updateAndGetPole(b, rWorld) {
+      let st = ballPoles.get(b.id);
+      const rx = fromQ16(b.rollX || 0);
+      const ry = fromQ16(b.rollY || 0);
+      if (!st) {
+        // Start with pole tilted slightly so numbers are readable on rack
+        st = { px: 0, py: -0.22, pz: Math.sqrt(1 - 0.22 * 0.22), lastRx: rx, lastRy: ry };
+        ballPoles.set(b.id, st);
+        return st;
+      }
+      const dx = rx - st.lastRx;
+      const dy = ry - st.lastRy;
+      st.lastRx = rx;
+      st.lastRy = ry;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1e-6) {
+        // True 3D rolling rotation around axis (-dy, dx, 0) by angle dist / rWorld
+        const theta = dist / rWorld;
+        const ux = -dy / dist;
+        const uy = dx / dist;
+        const c = Math.cos(theta);
+        const s = Math.sin(theta);
+        const dot = ux * st.px + uy * st.py;
+        const nx = st.px * c + (uy * st.pz) * s + ux * dot * (1 - c);
+        const ny = st.py * c + (-ux * st.pz) * s + uy * dot * (1 - c);
+        const nz = st.pz * c + (ux * st.py - uy * st.px) * s;
+        const norm = Math.hypot(nx, ny, nz) || 1;
+        st.px = nx / norm; st.py = ny / norm; st.pz = nz / norm;
+      }
+      return st;
+    }
+
     function drawTable() {
       ctx.fillStyle = "#0b0f19";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -353,39 +386,34 @@
       for (const b of balls) {
         if (b.pocketed) continue;
         const pos = toScreen(fromQ16(b.x), fromQ16(b.y));
-        const rx = fromQ16(b.rollX || 0) / rWorld;
-        const ry = fromQ16(b.rollY || 0) / rWorld;
-        const rollAngle = Math.atan2(ry, rx);
-        const rollDist = Math.hypot(rx, ry);
+        const pole = updateAndGetPole(b, rWorld);
 
         ctx.save();
         ctx.beginPath();
         ctx.arc(pos.cx, pos.cy, rBall, 0, Math.PI * 2);
         ctx.clip();
 
-        // Base sphere fill
+        // Base sphere color
         ctx.fillStyle = b.id >= 9 ? "#f8fafc" : BALL_COLORS[b.id];
         ctx.fillRect(pos.cx - rBall, pos.cy - rBall, rBall * 2, rBall * 2);
 
-        // Tumbling stripe band for balls 9..15 aligned to rolling direction
+        // True 3D equator stripe band locked perpendicular to the pole vector (balls 9..15)
         if (b.id >= 9) {
+          const tiltAngle = Math.atan2(pole.py, pole.px);
+          const radialShift = Math.hypot(pole.px, pole.py) * rBall * 0.72;
           ctx.save();
           ctx.translate(pos.cx, pos.cy);
-          ctx.rotate(rollAngle);
-          const bandShift = Math.sin(rollDist) * rBall * 0.58;
+          ctx.rotate(tiltAngle);
           ctx.fillStyle = BALL_COLORS[b.id];
-          ctx.fillRect(-rBall * 1.1, bandShift - rBall * 0.46, rBall * 2.2, rBall * 0.92);
+          ctx.fillRect(radialShift - rBall * 0.52, -rBall * 1.2, rBall * 1.04, rBall * 2.4);
           ctx.restore();
         }
 
-        // Orbiting number badge (or red spin dot on cue ball) rolling across hemisphere
-        const sx = Math.sin(rx);
-        const sy = Math.sin(ry);
-        const cosVis = Math.cos(Math.min(Math.PI * 0.48, Math.hypot(sx, sy)));
-        if (b.id > 0 && rBall >= 7 && cosVis > 0.22) {
-          const bx = pos.cx + sx * rBall * 0.45;
-          const by = pos.cy + sy * rBall * 0.45;
-          const badgeR = rBall * 0.46 * (0.55 + 0.45 * cosVis);
+        // Number badge (or cue reference dot) locked to the 3D pole; hidden when pz <= 0 (underneath ball)
+        if (b.id > 0 && rBall >= 7 && pole.pz > 0.15) {
+          const bx = pos.cx + pole.px * rBall * 0.78;
+          const by = pos.cy + pole.py * rBall * 0.78;
+          const badgeR = rBall * 0.44 * (0.45 + 0.55 * pole.pz);
           ctx.fillStyle = "#f8fafc";
           ctx.beginPath();
           ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
@@ -395,12 +423,12 @@
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(String(b.id), bx, by + 0.5);
-        } else if (b.id === 0 && rBall >= 6) {
-          const dx = pos.cx + sx * rBall * 0.54;
-          const dy = pos.cy + sy * rBall * 0.54;
+        } else if (b.id === 0 && rBall >= 6 && pole.pz > 0.1) {
+          const dx = pos.cx + pole.px * rBall * 0.78;
+          const dy = pos.cy + pole.py * rBall * 0.78;
           ctx.fillStyle = "rgba(220, 38, 38, 0.85)";
           ctx.beginPath();
-          ctx.arc(dx, dy, Math.max(2, rBall * 0.18), 0, Math.PI * 2);
+          ctx.arc(dx, dy, Math.max(2, rBall * 0.18 * pole.pz), 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
