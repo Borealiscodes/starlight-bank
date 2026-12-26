@@ -171,29 +171,40 @@ export function drawBallFromOrientQ16(ctx, pos, rBall, b, ballColor, isBallInHan
   ctx.fillStyle = b.id >= 9 ? "#f8fafc" : ballColor;
   ctx.fillRect(pos.cx - drawR, pos.cy - drawR, drawR * 2, drawR * 2);
 
-  // Continuous 3D equator stripe band perpendicular to pole (px, py, pz) without atan2 flips
+  // Exact 3D spherical belt (|z_local| <= 0.46) projected directly from the 3x3 basis columns (u, v, pole)
   if (b.id >= 9) {
-    const xyLen = Math.hypot(px, py);
-    // Unit tangent along the equator in screen plane: (-py, px) / xyLen (fallback horizontal when pole is dead-center)
-    const tx = xyLen > 1e-4 ? -py / xyLen : 1;
-    const ty = xyLen > 1e-4 ? px / xyLen : 0;
-    // Normal along pole tilt direction: (px, py) / xyLen
-    const nx = xyLen > 1e-4 ? px / xyLen : 0;
-    const ny = xyLen > 1e-4 ? py / xyLen : 1;
-
-    // Equator center shifts opposite the pole tilt by xyLen * drawR, while its width foreshortens by |pz|
-    const centerShift = xyLen * drawR * 0.65;
-    const halfBand = drawR * (0.46 + 0.16 * Math.abs(pz));
-
-    const cxBand = pos.cx + nx * centerShift;
-    const cyBand = pos.cy + ny * centerShift;
+    const ux = m ? m[0] / 65536 : 1, uy = m ? m[3] / 65536 : 0, uz = m ? m[6] / 65536 : 0;
+    const vx = m ? m[1] / 65536 : 0, vy = m ? m[4] / 65536 : 0.975, vz = m ? m[7] / 65536 : -0.22;
+    const sinLat = 0.46;
+    const cosLat = Math.sqrt(1 - sinLat * sinLat);
 
     ctx.fillStyle = ballColor;
     ctx.beginPath();
-    ctx.moveTo(cxBand - tx * drawR * 1.4 - nx * halfBand, cyBand - ty * drawR * 1.4 - ny * halfBand);
-    ctx.lineTo(cxBand + tx * drawR * 1.4 - nx * halfBand, cyBand + ty * drawR * 1.4 - ny * halfBand);
-    ctx.lineTo(cxBand + tx * drawR * 1.4 + nx * halfBand, cyBand + ty * drawR * 1.4 + ny * halfBand);
-    ctx.lineTo(cxBand - tx * drawR * 1.4 + nx * halfBand, cyBand - ty * drawR * 1.4 + ny * halfBand);
+    const steps = 28;
+    // Upper latitude ring (+sinLat)
+    for (let i = 0; i <= steps; i += 1) {
+      const a = (i / steps) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const sx = cosLat * (ca * ux + sa * vx) + sinLat * px;
+      const sy = cosLat * (ca * uy + sa * vy) + sinLat * py;
+      const sz = cosLat * (ca * uz + sa * vz) + sinLat * pz;
+      // Clamp back-hemisphere points onto silhouette rim so polygon wraps cleanly around the sphere
+      const rim = sz < 0 ? 1 / (Math.hypot(sx, sy) || 1) : 1;
+      const x2d = pos.cx + sx * rim * drawR;
+      const y2d = pos.cy + sy * rim * drawR;
+      if (i === 0) ctx.moveTo(x2d, y2d);
+      else ctx.lineTo(x2d, y2d);
+    }
+    // Lower latitude ring (-sinLat) in reverse
+    for (let i = steps; i >= 0; i -= 1) {
+      const a = (i / steps) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const sx = cosLat * (ca * ux + sa * vx) - sinLat * px;
+      const sy = cosLat * (ca * uy + sa * vy) - sinLat * py;
+      const sz = cosLat * (ca * uz + sa * vz) - sinLat * pz;
+      const rim = sz < 0 ? 1 / (Math.hypot(sx, sy) || 1) : 1;
+      ctx.lineTo(pos.cx + sx * rim * drawR, pos.cy + sy * rim * drawR);
+    }
     ctx.closePath();
     ctx.fill();
   }
