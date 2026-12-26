@@ -344,7 +344,7 @@ aimDeg,
 powerPct,
 targetId: t.id,
 pocketId: p.id,
-reason: `House aims at ball ${t.id} (${mp.desc}) at ${aimDeg}\u00B0, ${powerPct}% power.,`
+reason: `House aims at ball ${t.id} (${mp.desc}) at ${aimDeg}\u00B0, ${powerPct}% power.`
 };
 }
 }
@@ -362,7 +362,7 @@ aimDeg,
 powerPct: 55,
 targetId: fallback.id,
 pocketId: null,
-reason: `House plays a soft safety toward ball ${fallback.id} at ${aimDeg}\u00B0.,`
+reason: `House plays a soft safety toward ball ${fallback.id} at ${aimDeg}\u00B0.`
 };
 }
 

@@ -245,7 +245,7 @@
     }
 
     function strikeCue() {
-      if (moving || match.winner || match.ballInHand) return;
+      if (moving || match.winner || (match.turn === "player" && match.ballInHand)) return;
       const c = cueBall();
       const { vxQ16, vyQ16 } = launchVelocityQ16();
       c.vx = vxQ16; c.vy = vyQ16;
@@ -416,6 +416,7 @@
             window.setTimeout(() => {
               if (match.turn !== "house" || match.winner || moving) return;
               const ai = chooseHouseShot(balls, match, DEFAULT_TABLE);
+              match.ballInHand = false;
               aimDeg = ai.aimDeg;
               powerPct = ai.powerPct;
               announceStatus(statusEl, ai.reason);
