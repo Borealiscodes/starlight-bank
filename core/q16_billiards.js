@@ -1,14 +1,7 @@
 /**
- * Slot 1: Deterministic Q16.16 Billiards, Mirror-Unfold & Quadratic Lens Kernel
+ * Slot 1 (v2.0): Deterministic Q16.16 Billiards, Multi-Ball Collisions & Pockets Kernel
  * File: core/q16_billiards.js
  * Zero dependencies | Zero floats inside simulation state (1.0 === 65536)
- *
- * Mathematical touchstone:
- *   Flyxion (December 2026), "Quadratic Invariants and Relational Distance"
- *   - Passive reflection / mirror-unfold preserves Euclidean distance d_E
- *   - Similar-figure scaling preserves quadratic homogeneity mu(F_s) = s^2 * mu(F)
- *   - Cosine similarity S_C discards magnitude; Jaccard d_J = 2D / (M + D) normalizes by M + D
- *   - Signature flip (kappa = +1 -> -1) moves from circle to Lorentz hyperbola
  */
 
 export const Q16_ONE = 65536;
@@ -75,12 +68,29 @@ export const DEFAULT_TABLE = Object.freeze({
   widthQ16: 8 * Q16_ONE,
   heightQ16: 4 * Q16_ONE,
   ballRadiusQ16: toQ16(0.16),
+  pocketRadiusQ16: toQ16(0.28), // Explicit clearance: pocketRadius > ballRadius
   dampingQ16: toQ16(0.994),     // Gentle felt roll decay per fixed 60 Hz step
   cushionRestitutionQ16: toQ16(0.96),
+  ballRestitutionQ16: toQ16(0.95),
   stopSpeedQ16: toQ16(0.015),
 });
 
-/** Create an initial deterministic ball state. */
+/** Six standard pocket centers (4 corners + 2 side pockets) in Q16.16. */
+export function getTablePocketsQ16(table = DEFAULT_TABLE) {
+  const W = table.widthQ16;
+  const H = table.heightQ16;
+  const halfW = W >> 1;
+  return [
+    { id: "NW", label: "top-left corner", x: 0, y: 0 },
+    { id: "N", label: "top side", x: halfW, y: 0 },
+    { id: "NE", label: "top-right corner", x: W, y: 0 },
+    { id: "SW", label: "bottom-left corner", x: 0, y: H },
+    { id: "S", label: "bottom side", x: halfW, y: H },
+    { id: "SE", label: "bottom-right corner", x: W, y: H },
+  ];
+}
+
+/** Create an initial deterministic single-ball state (v1.0 compatible). */
 export function createShotState(xQ16, yQ16, vxQ16, vyQ16) {
   return {
     x: xQ16 | 0,
@@ -100,11 +110,7 @@ export function createShotState(xQ16, yQ16, vxQ16, vyQ16) {
   };
 }
 
-/**
- * Advance one fixed step in Q16.16.
- * Tracks both the folded table coordinates (x, y) and the mirror-unfolded
- * Euclidean coordinates (unfoldedX, unfoldedY) so bank paths straighten into lines.
- */
+/** Advance one fixed step for a single ball in Q16.16 (v1.0 compatible). */
 export function stepShot(state, table = DEFAULT_TABLE) {
   const events = [];
   if (!state.moving) return { state, events };
@@ -175,47 +181,244 @@ export function stepShot(state, table = DEFAULT_TABLE) {
   };
 }
 
-/** Exact integer Euclidean norm sqrt(dx^2 + dy^2) in Q16.16. */
-export function hypotQ16(dx, dy) {
-  const sumSq = BigInt(dx) * BigInt(dx) + BigInt(dy) * BigInt(dy);
-  return Number(isqrtBig(sumSq));
+/** Build a deterministic rack of balls (id 0 = cue ball, 1..N = object balls) in Q16.16. */
+export function createPoolRackQ16(mode = "8ball", table = DEFAULT_TABLE) {
+  const cue = {
+    id: 0,
+    x: toQ16(2.0),
+    y: toQ16(2.0),
+    vx: 0,
+    vy: 0,
+    pocketed: false,
+    unfoldedX: toQ16(2.0),
+    unfoldedY: toQ16(2.0),
+    flipX: 1,
+    flipY: 1,
+  };
+
+  if (mode === "free") {
+    return [cue];
+  }
+
+  const balls = [cue];
+  const footX = 5.8;
+  const footY = 2.0;
+  const r = fromQ16(table.ballRadiusQ16);
+  const rowDx = r * 1.76;
+  const colDy = r * 2.04;
+
+  // Standard 8-ball triangle order (8 in center of row 3) or 9-ball diamond order (9 in center)
+  const order =
+    mode === "9ball"
+      ? [,
+ ,
+ ,
+ ,
+ ,
+        ]
+      : [,
+ ,
+ ,
+ ,
+ ,
+        ];
+
+  order.forEach((rowIds, rowIdx) => {
+    const rx = footX + rowIdx * rowDx;
+    const startY = footY - ((rowIds.length - 1) * colDy) / 2;
+    rowIds.forEach((id, colIdx) => {
+      const ry = startY + colIdx * colDy;
+      balls.push({
+        id,
+        x: toQ16(rx),
+        y: toQ16(ry),
+        vx: 0,
+        vy: 0,
+        pocketed: false,
+        unfoldedX: toQ16(rx),
+        unfoldedY: toQ16(ry),
+        flipX: 1,
+        flipY: 1,
+      });
+    });
+  });
+
+  return balls;
 }
 
 /**
- * Compare shot vector a = (ax, ay) against reference vector b = (bx, by)
- * across the exact quadratic & normalization relations (Flyxion 2026, Secs. 6-10 & 16):
- *   - Euclidean d_E = ||a - b|| (unchanged by mirror unfolding)
- *   - Cosine similarity S_C = <a, b> / (||a|| ||b||) (suppresses magnitude)
- *   - Unified Jaccard distance d_J = 2D / (M + D), where D = ||a - b||^2, M = ||a||^2 + ||b||^2
- *   - Signature-flipped Lorentz quadratic Q_M = t^2 - x^2 (with t = max(|ax|, |ay|) + 1)
+ * Step all active balls one fixed Q16.16 tick with:
+ *   1. Position integration & mirror-unfold tracking
+ *   2. Pocket capture checks (squared BigInt distance <= pocketRadius^2)
+ *   3. Cushion reflections
+ *   4. Pairwise BigInt elastic ball-to-ball collisions
+ *   5. Felt damping & stop threshold
  */
-export function compareShotVectorsQ16(ax, ay, bx, by) {
-  const A = BigInt(ax);
-  const B = BigInt(ay);
-  const C = BigInt(bx);
-  const E = BigInt(by);
+export function stepMultiBallQ16(balls, table = DEFAULT_TABLE) {
+  const next = balls.map((b) => ({ ...b }));
+  const events = [];
+  const pockets = getTablePocketsQ16(table);
+  const pocketRSq = BigInt(table.pocketRadiusQ16) * BigInt(table.pocketRadiusQ16);
+  const r = table.ballRadiusQ16;
+  const minX = r;
+  const maxX = subQ16(table.widthQ16, r);
+  const minY = r;
+  const maxY = subQ16(table.heightQ16, r);
+  const minDist = addQ16(r, r);
+  const minDistSq = BigInt(minDist) * BigInt(minDist);
 
-  const dx = A - C;
-  const dy = B - E;
-  const D = dx * dx + dy * dy;                 // ||a - b||^2 in Q32.32
-  const normASq = A * A + B * B;               // ||a||^2 in Q32.32
-  const normBSq = C * C + E * E;               // ||b||^2 in Q32.32
-  const M = normASq + normBSq;                 // Total extent M in Q32.32
-  const dot = A * C + B * E;                   // <a, b> in Q32.32
+  // 1. Move & check pocket drops
+  for (const b of next) {
+    if (b.pocketed) continue;
+    b.x = addQ16(b.x, b.vx);
+    b.y = addQ16(b.y, b.vy);
+    b.unfoldedX = addQ16(b.unfoldedX, b.vx * b.flipX);
+    b.unfoldedY = addQ16(b.unfoldedY, b.vy * b.flipY);
 
-  const euclideanQ16 = Number(isqrtBig(D));
-  const denomCos = isqrtBig(normASq) * isqrtBig(normBSq);
-  const cosineQ16 = denomCos > 0n ? Number((dot << 16n) / denomCos) : 0;
-  const jaccardDistQ16 = M + D > 0n ? Number(((2n * D) << 16n) / (M + D)) : 0;
+    for (const p of pockets) {
+      const dx = BigInt(b.x - p.x);
+      const dy = BigInt(b.y - p.y);
+      if (dx * dx + dy * dy <= pocketRSq) {
+        b.pocketed = true;
+        b.vx = 0;
+        b.vy = 0;
+        events.push({ type: "pocket", id: b.id, pocket: p.id, label: p.label });
+        break;
+      }
+    }
+  }
 
-  // Signature flip (kappa = -1): Q_M(ct, x) = (ct)^2 - x^2 scaled back to Q16.16
-  const ct = BigInt(Q16_ONE) + (A >= 0n ? A : -A);
-  const lorentzQ16 = Number((ct * ct - B * B) >> 16n);
+  // 2. Cushion rebounds for non-pocketed balls
+  for (const b of next) {
+    if (b.pocketed) continue;
+    let bounced = false;
+    let rail = "";
+    if (b.x < minX) {
+      b.x = addQ16(minX, subQ16(minX, b.x));
+      b.vx = -mulQ16(b.vx, table.cushionRestitutionQ16);
+      b.flipX = -b.flipX;
+      bounced = true;
+      rail = "west";
+    } else if (b.x > maxX) {
+      b.x = subQ16(maxX, subQ16(b.x, maxX));
+      b.vx = -mulQ16(b.vx, table.cushionRestitutionQ16);
+      b.flipX = -b.flipX;
+      bounced = true;
+      rail = "east";
+    }
+    if (b.y < minY) {
+      b.y = addQ16(minY, subQ16(minY, b.y));
+      b.vy = -mulQ16(b.vy, table.cushionRestitutionQ16);
+      b.flipY = -b.flipY;
+      bounced = true;
+      rail = rail ? `${rail}-${"north"}` : "north";
+    } else if (b.y > maxY) {
+      b.y = subQ16(maxY, subQ16(b.y, maxY));
+      b.vy = -mulQ16(b.vy, table.cushionRestitutionQ16);
+      b.flipY = -b.flipY;
+      bounced = true;
+      rail = rail ? `${rail}-${"south"}` : "south";
+    }
+    if (bounced) {
+      events.push({ type: "rail", id: b.id, rail, speedQ16: hypotQ16(b.vx, b.vy) });
+    }
+  }
 
-  return {
-    euclideanQ16,
-    cosineQ16,
-    jaccardDistQ16,
-    lorentzQ16,
-  };
+  // 3. Pairwise BigInt elastic collisions
+  for (let i = 0; i < next.length; i += 1) {
+    const a = next[i];
+    if (a.pocketed) continue;
+    for (let j = i + 1; j < next.length; j += 1) {
+      const b = next[j];
+      if (b.pocketed) continue;
+      const dx = BigInt(b.x - a.x);
+      const dy = BigInt(b.y - a.y);
+      const distSq = dx * dx + dy * dy;
+      if (distSq > 0n && distSq < minDistSq) {
+        const dist = isqrtBig(distSq);
+        if (dist === 0n) continue;
+
+        // Unit normal in Q16.16
+        const nx = (dx << 16n) / dist;
+        const ny = (dy << 16n) / dist;
+
+        // Separate overlap equally
+        const overlap = BigInt(minDist) - dist;
+
+const sepX = Number(((overlap * nx) >> 17n));
+const sepY = Number(((overlap * ny) >> 17n));
+a.x = subQ16(a.x, sepX);
+a.y = subQ16(a.y, sepY);
+b.x = addQ16(b.x, sepX);
+b.y = addQ16(b.y, sepY);
+// Relative velocity along normal (Q16.16)
+const rvx = BigInt(b.vx - a.vx);
+const rvy = BigInt(b.vy - a.vy);
+const velAlongNormal = (rvx * nx + rvy * ny) >> 16n;
+if (velAlongNormal < 0n) {
+const rest = BigInt(table.ballRestitutionQ16);
+const impulse = (-(Q16_ONE + Number(rest)) * Number(velAlongNormal)) >> 17;
+const impBig = BigInt(impulse);
+const ix = Number((impBig * nx) >> 16n);
+const iy = Number((impBig * ny) >> 16n);
+a.vx = subQ16(a.vx, ix);
+a.vy = subQ16(a.vy, iy);
+b.vx = addQ16(b.vx, ix);
+b.vy = addQ16(b.vy, iy);
+events.push({
+type: "ball",
+a: a.id,
+b: b.id,
+speedQ16: Math.abs(Number(velAlongNormal)),
+});
 }
+}
+}
+}
+// 4. Felt damping & stop threshold
+let anyMoving = false;
+for (const b of next) {
+if (b.pocketed) continue;
+b.vx = mulQ16(b.vx, table.dampingQ16);
+b.vy = mulQ16(b.vy, table.dampingQ16);
+if (hypotQ16(b.vx, b.vy) < table.stopSpeedQ16) {
+b.vx = 0;
+b.vy = 0;
+} else {
+anyMoving = true;
+}
+}
+return { balls: next, events, moving: anyMoving };
+}
+/** Exact integer Euclidean norm sqrt(dx^2 + dy^2) in Q16.16. */
+export function hypotQ16(dx, dy) {
+const sumSq = BigInt(dx) * BigInt(dx) + BigInt(dy) * BigInt(dy);
+return Number(isqrtBig(sumSq));
+}
+/** Compare shot vector a = (ax, ay) against reference vector b = (bx, by). */
+export function compareShotVectorsQ16(ax, ay, bx, by) {
+const A = BigInt(ax);
+const B = BigInt(ay);
+const C = BigInt(bx);
+const E = BigInt(by);
+const dx = A - C;
+const dy = B - E;
+const D = dx * dx + dy * dy;
+const normASq = A * A + B * B;
+const normBSq = C * C + E * E;
+const M = normASq + normBSq;
+const dot = A * C + B * E;
+const euclideanQ16 = Number(isqrtBig(D));
+const denomCos = isqrtBig(normASq) * isqrtBig(normBSq);
+const cosineQ16 = denomCos > 0n ? Number((dot << 16n) / denomCos) : 0;
+const jaccardDistQ16 = M + D > 0n ? Number(((2n * D) << 16n) / (M + D)) : 0;
+const ct = BigInt(Q16_ONE) + (A >= 0n ? A : -A);
+const lorentzQ16 = Number((ct * ct - B * B) >> 16n);
+return {
+euclideanQ16,
+cosineQ16,
+jaccardDistQ16,
+lorentzQ16,
+};
+}
+
