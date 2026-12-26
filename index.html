@@ -363,6 +363,16 @@
         ctx.strokeStyle = b.id === 0 ? "#f5d061" : "#090d16";
         ctx.lineWidth = 1.4;
         ctx.stroke();
+        if (b.id === 0 && match.ballInHand) {
+          ctx.save();
+          ctx.strokeStyle = "#6ee7b7";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(pos.cx, pos.cy, rBall * 1.65, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         if (b.id > 0 && rBall >= 7) {
           ctx.fillStyle = "#f8fafc";
           ctx.beginPath();
