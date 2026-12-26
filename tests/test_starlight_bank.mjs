@@ -189,3 +189,81 @@ test("Root index.html has closed tags and valid ES module script syntax", () => 
   assert.ok(match, "Missing <script type=\"module\"> block in index.html");
   execFileSync(process.execPath, ["--input-type=module", "--check"], { input: match[1] });
 });
+
+test("Gate A3: BCA & APA JSONL rule manifests parse and enforce distinct break rules", () => {
+  const raw = readFileSync(new URL("../manifests/bca_apa_rules.jsonl", import.meta.url), "utf8").trim();
+  const rows = raw.split("\n").map((line) => JSON.parse(line));
+  assert.equal(rows.length, 4);
+
+  const ballsBca = createPoolRackQ16("8ball", DEFAULT_TABLE);
+  ballsBca[1].pocketed = true;
+  const resBca = evaluateTurnOutcome(ballsBca, [{ type: "ball", a: 0, b: 1 }, { type: "pocket", id: 1 }], createMatchState("bca_8ball_v1", true));
+  assert.equal(resBca.playerGroup, null, "BCA 8-Ball stays open after break pot");
+
+  const ballsApa = createPoolRackQ16("8ball", DEFAULT_TABLE);
+  ballsApa[1].pocketed = true;
+  const resApa = evaluateTurnOutcome(ballsApa, [{ type: "ball", a: 0, b: 1 }, { type: "pocket", id: 1 }], createMatchState("apa_8ball_v1", true));
+  assert.equal(resApa.playerGroup, "solids", "APA 8-Ball assigns solids on break pot");
+});
+
+test("Gate A1: Corner pockets are wider than side pockets and side throat rejects shallow grazes", () => {
+  assert.ok(DEFAULT_TABLE.cornerPocketRadiusQ16 > DEFAULT_TABLE.sidePocketRadiusQ16);
+  assert.ok(DEFAULT_TABLE.sidePocketRadiusQ16 > DEFAULT_TABLE.ballRadiusQ16);
+
+  // Shallow rail-skimming shot past North side pocket (4.0, 0) should rattle/pass rather than drop
+  let shallow = [
+    { id: 1, x: toQ16(3.5), y: toQ16(0.20), vx: toQ16(0.18), vy: toQ16(-0.02), pocketed: false, unfoldedX: 0, unfoldedY: 0, flipX: 1, flipY: 1 },
+  ];
+  let sideDropped = false;
+  for (let i = 0; i < 20; i += 1) {
+    const step = stepMultiBallQ16(shallow, DEFAULT_TABLE);
+    shallow = step.balls;
+    if (step.events.some((ev) => ev.type === "pocket" && ev.pocket === "N")) sideDropped = true;
+  }
+  assert.equal(sideDropped, false, "Shallow rail-skimming shot must not drop into perpendicular side pocket");
+});
+
+import { applyCueStrikeQ16 } from "../core/spin_physics.js";
+
+test("Gate A2: Q16.16 draw pulls cue ball backward after impact and jump clears blocker", () => {
+  let drawBalls = [
+    { id: 0, x: toQ16(2.0), y: toQ16(2.0), vx: 0, vy: 0, pocketed: false, unfoldedX: 0, unfoldedY: 0, flipX: 1, flipY: 1 },
+    { id: 1, x: toQ16(3.0), y: toQ16(2.0), vx: 0, vy: 0, pocketed: false, unfoldedX: 0, unfoldedY: 0, flipX: 1, flipY: 1 },
+  ];
+  applyCueStrikeQ16(drawBalls[0], 0, 80, { tipX: 0, tipY: -0.6, elevationDeg: 0 });
+  let drewBackward = false;
+  for (let i = 0; i < 45; i += 1) {
+    drawBalls = stepMultiBallQ16(drawBalls, DEFAULT_TABLE).balls;
+    if (drawBalls[0].vx < 0) drewBackward = true;
+  }
+  assert.equal(drewBackward, true, "Backspin draw must pull cue ball backward after head-on impact");
+
+  let jumpBalls = [
+    { id: 0, x: toQ16(2.0), y: toQ16(2.0), vx: 0, vy: 0, pocketed: false, unfoldedX: 0, unfoldedY: 0, flipX: 1, flipY: 1 },
+    { id: 8, x: toQ16(2.75), y: toQ16(2.0), vx: 0, vy: 0, pocketed: false, unfoldedX: 0, unfoldedY: 0, flipX: 1, flipY: 1 },
+  ];
+  applyCueStrikeQ16(jumpBalls[0], 0, 85, { tipX: 0, tipY: 0, elevationDeg: 50 });
+  for (let i = 0; i < 50; i += 1) {
+    jumpBalls = stepMultiBallQ16(jumpBalls, DEFAULT_TABLE).balls;
+  }
+  assert.equal(jumpBalls[1].vx, 0, "Airborne jump shot must clear blocking 8-ball cleanly");
+  assert.equal(jumpBalls[0].zQ16, 0, "Jump shot must return to slate bed under gravity");
+});
+
+import { ACADEMY_DRILLS, createDrillRackQ16, computeAcademyGuides } from "../modes/academy_drills.js";
+import { normalizeForAlanTTS, AlanCoach } from "../audio/alan_coach.js";
+
+test("Gate A4: 7-lesson BCA Academy drills & lowercase phonetic-locked GB Alan coach", () => {
+  assert.equal(ACADEMY_DRILLS.length, 7, "Expected 7 progressive BCA Academy lessons");
+  const { balls } = createDrillRackQ16(2);
+  const guides = computeAcademyGuides(balls, -14, 58, DEFAULT_TABLE);
+  assert.ok(guides && guides.hit, "Academy guide must detect ghost-ball and 90-deg tangent line");
+
+  const tts = normalizeForAlanTTS("BCA and APA mass\u00E9 carom on Euclidean Q16.16 felt");
+  assert.equal(/[A-Z]{2,}/.test(tts), false, "TTS output must contain zero uppercase acronyms");
+  assert.ok(tts.includes("mah-say") && tts.includes("kah-rum"), "Expected lowercase phonetic respellings");
+
+  const coach = new AlanCoach();
+  const msg = coach.evaluateShot({ tipY: -0.45, powerPct: 60, pocketedIds: Array.of(3), firstHitId: 3 });
+  assert.ok(msg.toLowerCase().includes("draw"), "Coach must recognize draw shot");
+});

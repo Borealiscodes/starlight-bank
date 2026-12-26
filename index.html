@@ -159,9 +159,12 @@
       <button id="btn-mirror" type="button" aria-pressed="false">Mirror Unfold: OFF (M)</button>
       <button id="btn-audio" type="button" aria-pressed="false">Audio: OFF (&le; 850 Hz)</button>
       <select id="sel-mode" aria-label="Game mode" style="background:var(--panel);color:var(--ivory);border:1.5px solid var(--muted);border-radius:4px;padding:8px 10px;font:inherit;font-size:0.82rem;">
+        <option value="bca_8ball_v1" selected>BCA 8-Ball vs House</option>
+        <option value="apa_8ball_v1">APA 8-Ball vs House</option>
+        <option value="bca_9ball_v1">BCA 9-Ball vs House</option>
+        <option value="apa_9ball_v1">APA 9-Ball vs House</option>
+        <option value="academy">BCA Academy (7 Drills)</option>
         <option value="free">Free Bank</option>
-        <option value="8ball" selected>8-Ball vs House</option>
-        <option value="9ball">9-Ball vs House</option>
       </select>
     </div>
 
@@ -188,6 +191,9 @@
     } from "./core/q16_billiards.js";
     import { TempleTechnoAudio, formatBrailleBar5, announceStatus } from "./access/temple_techno_audio.js";
     import { createMatchState, evaluateTurnOutcome, chooseHouseShot } from "./rules/pool_modes.js";
+    import { applyCueStrikeQ16, describeCueTip } from "./core/spin_physics.js";
+    import { ACADEMY_DRILLS, createDrillRackQ16, computeAcademyGuides } from "./modes/academy_drills.js";
+    import { AlanCoach } from "./audio/alan_coach.js";
 
     const BALL_COLORS = ["#f8fafc","#eab308","#2563eb","#dc2626","#7c3aed","#ea580c","#16a34a","#7f1d1d","#090d16","#eab308","#2563eb","#dc2626","#7c3aed","#ea580c","#16a34a","#7f1d1d"];
     const canvas = document.getElementById("table-canvas");
@@ -213,6 +219,66 @@
 
 
     const audio = new TempleTechnoAudio();
+    const coach = new AlanCoach();
+    let tipX = 0, tipY = 0, elevationDeg = 0, drillIdx = 0;
+
+    const btnCoach = document.createElement("button");
+    btnCoach.id = "btn-coach";
+    btnCoach.type = "button";
+    btnCoach.setAttribute("aria-pressed", "false");
+    btnCoach.textContent = "Coach Voice: OFF (V)";
+    selMode.insertAdjacentElement("afterend", btnCoach);
+
+    const selDrill = document.createElement("select");
+    selDrill.id = "sel-drill";
+    selDrill.setAttribute("aria-label", "Academy drill");
+    selDrill.style.cssText = "display:none;background:var(--panel);color:var(--ivory);border:1.5px solid #6ee7b7;border-radius:4px;padding:8px 10px;font:inherit;font-size:0.82rem;";
+    ACADEMY_DRILLS.forEach((d, i) => {
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = d.title;
+      selDrill.appendChild(opt);
+    });
+    btnCoach.insertAdjacentElement("afterend", selDrill);
+
+    const btnTip = document.createElement("button");
+    btnTip.id = "btn-tip-preset";
+    btnTip.type = "button";
+    btnTip.textContent = "Tip: Center (T)";
+    selDrill.insertAdjacentElement("afterend", btnTip);
+
+    const TIP_PRESETS = [
+      { label: "Center (T)", tipX: 0, tipY: 0, elevationDeg: 0 },
+      { label: "Follow +High (T)", tipX: 0, tipY: 0.45, elevationDeg: 0 },
+      { label: "Stun -HalfLow (T)", tipX: 0, tipY: -0.18, elevationDeg: 0 },
+      { label: "Draw -Low (T)", tipX: 0, tipY: -0.50, elevationDeg: 0 },
+      { label: "Right English (T)", tipX: 0.40, tipY: 0, elevationDeg: 0 },
+      { label: "Left English (T)", tipX: -0.40, tipY: 0, elevationDeg: 0 },
+      { label: "Jump 52° (T)", tipX: 0, tipY: 0, elevationDeg: 52 },
+      { label: "Massé 72° (T)", tipX: 0.45, tipY: 0, elevationDeg: 72 },
+    ];
+    let tipPresetIdx = 0;
+
+    function applyTipPreset(idx) {
+      tipPresetIdx = ((idx % TIP_PRESETS.length) + TIP_PRESETS.length) % TIP_PRESETS.length;
+      const p = TIP_PRESETS[tipPresetIdx];
+      tipX = p.tipX; tipY = p.tipY; elevationDeg = p.elevationDeg;
+      btnTip.textContent = "Tip: " + p.label;
+      announceStatus(statusEl, "Cue tip set to " + describeCueTip(tipX, tipY, elevationDeg) + ".");
+    }
+
+    btnTip.addEventListener("click", () => applyTipPreset(tipPresetIdx + 1));
+    btnCoach.addEventListener("click", () => {
+      const on = coach.toggleVoice();
+      btnCoach.setAttribute("aria-pressed", String(on));
+      btnCoach.textContent = "Coach Voice: " + (on ? "ON (V)" : "OFF (V)");
+      announceStatus(statusEl, on ? "Friendly GB Alan coaching voice enabled." : "Coach voice muted.");
+    });
+    selDrill.addEventListener("change", () => {
+      drillIdx = Number(selDrill.value) || 0;
+      resetRack(true);
+    });
+
     const tableW = fromQ16(DEFAULT_TABLE.widthQ16);
     const tableH = fromQ16(DEFAULT_TABLE.heightQ16);
     const pockets = getTablePocketsQ16(DEFAULT_TABLE);
@@ -234,22 +300,41 @@
     }
 
     function resetRack(announce = true) {
-      balls = createPoolRackQ16(selMode.value, DEFAULT_TABLE);
-      match = createMatchState(selMode.value, selMode.value !== "free");
+      const isAcademy = selMode.value === "academy";
+      selDrill.style.display = isAcademy ? "inline-block" : "none";
+      if (isAcademy) {
+        const loaded = createDrillRackQ16(drillIdx);
+        balls = loaded.balls;
+        match = createMatchState("free", false);
+        match.academyDrill = loaded.drill;
+        powerPct = loaded.drill.recommendedTip.powerPct;
+        tipX = loaded.drill.recommendedTip.tipX;
+        tipY = loaded.drill.recommendedTip.tipY;
+        elevationDeg = loaded.drill.recommendedTip.elevationDeg;
+        btnTip.textContent = "Tip: " + describeCueTip(tipX, tipY, elevationDeg);
+        if (announce) {
+          const msg = loaded.drill.title + " — " + loaded.drill.prompt;
+          announceStatus(statusEl, msg);
+          coach.speak(loaded.drill.analogy);
+        }
+      } else {
+        const rackType = selMode.value.includes("9ball") ? "9ball" : selMode.value === "free" ? "free" : "8ball";
+        balls = createPoolRackQ16(rackType, DEFAULT_TABLE);
+        match = createMatchState(selMode.value, selMode.value !== "free");
+        if (announce) announceStatus(statusEl, match.lastSummary);
+      }
       moving = false; shotEvents = []; bounceCount = 0;
       const c = cueBall();
       foldedTrail = [{ x: fromQ16(c.x), y: fromQ16(c.y) }];
       unfoldedTrail = [{ x: fromQ16(c.unfoldedX), y: fromQ16(c.unfoldedY) }];
-      if (announce) announceStatus(statusEl, "Rack reset (" + selMode.value + "). Your break.");
       updateReadouts();
     }
 
     function strikeCue() {
       if (moving || match.winner || (match.turn === "player" && match.ballInHand)) return;
       const c = cueBall();
-      const { vxQ16, vyQ16 } = launchVelocityQ16();
-      c.vx = vxQ16; c.vy = vyQ16;
-      c.unfoldedX = c.x; c.unfoldedY = c.y; c.flipX = 1; c.flipY = 1;
+      const activeTip = match.turn === "house" ? { tipX: 0, tipY: 0, elevationDeg: 0 } : { tipX, tipY, elevationDeg };
+      applyCueStrikeQ16(c, aimDeg, powerPct, activeTip);
       moving = true; shotEvents = []; bounceCount = 0;
       foldedTrail = [{ x: fromQ16(c.x), y: fromQ16(c.y) }];
       unfoldedTrail = [{ x: fromQ16(c.unfoldedX), y: fromQ16(c.unfoldedY) }];
@@ -329,8 +414,8 @@
         }
       }
 
-      const rPocket = (fromQ16(DEFAULT_TABLE.pocketRadiusQ16) / (span * tableW)) * canvas.width;
       for (const p of pockets) {
+        const rPocket = (fromQ16(p.radiusQ16 || DEFAULT_TABLE.pocketRadiusQ16) / (span * tableW)) * canvas.width;
         const pt = toScreen(fromQ16(p.x), fromQ16(p.y));
         ctx.fillStyle = "#090d16";
         ctx.strokeStyle = "#f5d061";
@@ -367,6 +452,52 @@
 
       const c = cueBall();
       const cPos = toScreen(fromQ16(c.x), fromQ16(c.y));
+      if (!moving && !match.winner && match.turn === "player" && match.academyDrill) {
+        const sz = match.academyDrill.shapeZone;
+        if (sz) {
+          const sPos = toScreen(sz.x, sz.y);
+          const sRad = (sz.radius / (span * tableW)) * canvas.width;
+          ctx.save();
+          ctx.fillStyle = "rgba(110, 231, 183, 0.12)";
+          ctx.strokeStyle = "#6ee7b7";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(sPos.cx, sPos.cy, sRad, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        const guides = computeAcademyGuides(balls, aimDeg, powerPct, DEFAULT_TABLE);
+        if (guides) {
+          const lPos = toScreen(guides.landing.x, guides.landing.y);
+          ctx.save();
+          ctx.strokeStyle = "rgba(110, 231, 183, 0.55)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(lPos.cx, lPos.cy, 8, 0, Math.PI * 2);
+          ctx.stroke();
+          if (guides.hit) {
+            const gPos = toScreen(guides.hit.ghost.x, guides.hit.ghost.y);
+            const oEnd = toScreen(guides.hit.objectEnd.x, guides.hit.objectEnd.y);
+            const tEnd = toScreen(guides.hit.tangentEnd.x, guides.hit.tangentEnd.y);
+            const gRad = (fromQ16(DEFAULT_TABLE.ballRadiusQ16) / (span * tableW)) * canvas.width;
+            ctx.strokeStyle = "#7ce8ff";
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.arc(gPos.cx, gPos.cy, gRad, 0, Math.PI * 2);
+            ctx.moveTo(gPos.cx, gPos.cy);
+            ctx.lineTo(oEnd.cx, oEnd.cy);
+            ctx.stroke();
+            ctx.strokeStyle = "#f5d061";
+            ctx.beginPath();
+            ctx.moveTo(gPos.cx, gPos.cy);
+            ctx.lineTo(tEnd.cx, tEnd.cy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
       if (!moving && !match.winner && match.turn === "player") {
         const rad = (aimDeg * Math.PI) / 180;
         const len = (powerPct / 100) * 1.9;
@@ -454,8 +585,19 @@
         }
 
         if (!moving) {
+          const wasPlayer = match.turn === "player";
           match = evaluateTurnOutcome(balls, shotEvents, match);
-          announceStatus(statusEl, match.lastSummary);
+          if (wasPlayer && (selMode.value === "academy" || coach.voiceEnabled)) {
+            const firstHitEv = shotEvents.find(ev => ev.type === "ball" && (ev.a === 0 || ev.b === 0));
+            const firstHitId = firstHitEv ? (firstHitEv.a === 0 ? firstHitEv.b : firstHitEv.a) : null;
+            const pocketedIds = shotEvents.filter(ev => ev.type === "pocket").map(ev => ev.id);
+            const tipFeedback = coach.evaluateShot({ tipX, tipY, elevationDeg, powerPct, pocketedIds, firstHitId, bounces: bounceCount });
+            const combined = selMode.value === "academy" ? tipFeedback : match.lastSummary + " " + tipFeedback;
+            announceStatus(statusEl, combined);
+            coach.speak(tipFeedback);
+          } else {
+            announceStatus(statusEl, match.lastSummary);
+          }
           if (match.turn === "house" && !match.winner) {
             window.setTimeout(() => {
               if (match.turn !== "house" || match.winner || moving) return;
@@ -514,6 +656,8 @@ else if (e.key === " ") { e.preventDefault(); if (match.turn === "player") strik
 else if (e.key === "r" || e.key === "R") { resetRack(true); }
       else if (e.key === "m" || e.key === "M") { btnMirror.click(); }
       else if (e.key === "c" || e.key === "C") { btnClack.click(); }
+      else if (e.key === "t" || e.key === "T") { btnTip.click(); }
+      else if (e.key === "v" || e.key === "V") { btnCoach.click(); }
 });
 resetRack(false);
 window.requestAnimationFrame(loop);

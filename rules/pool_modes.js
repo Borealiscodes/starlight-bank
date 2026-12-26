@@ -12,21 +12,86 @@ import {
 } from "../core/q16_billiards.js";
 
 /** Create initial match state for "free", "8ball", or "9ball". */
-export function createMatchState(mode = "8ball", vsHouse = true) {
+export const RULE_MANIFESTS = Object.freeze({
+  "bca_8ball_v1": {
+    "rule_id": "bca_8ball_v1",
+    "org": "BCA/WPA",
+    "label": "BCA 8-Ball",
+    "game": "8ball",
+    "call_pocket_object_balls": true,
+    "call_pocket_eight": true,
+    "open_table_after_break": true,
+    "eight_on_break_wins": false,
+    "foul_placement": "anywhere",
+    "break_scratch_placement": "kitchen",
+    "scoring_mode": "rack_win",
+    "three_foul_loss": false
+  },
+  "apa_8ball_v1": {
+    "rule_id": "apa_8ball_v1",
+    "org": "APA",
+    "label": "APA 8-Ball",
+    "game": "8ball",
+    "call_pocket_object_balls": false,
+    "call_pocket_eight": true,
+    "open_table_after_break": false,
+    "eight_on_break_wins": true,
+    "foul_placement": "anywhere",
+    "break_scratch_placement": "kitchen",
+    "scoring_mode": "rack_win",
+    "three_foul_loss": false
+  },
+  "bca_9ball_v1": {
+    "rule_id": "bca_9ball_v1",
+    "org": "BCA/WPA",
+    "label": "BCA 9-Ball",
+    "game": "9ball",
+    "call_pocket_object_balls": false,
+    "push_out_after_break": true,
+    "foul_placement": "anywhere",
+    "scoring_mode": "rack_win",
+    "three_foul_loss": true
+  },
+  "apa_9ball_v1": {
+    "rule_id": "apa_9ball_v1",
+    "org": "APA",
+    "label": "APA 9-Ball",
+    "game": "9ball",
+    "call_pocket_object_balls": false,
+    "push_out_after_break": false,
+    "foul_placement": "anywhere",
+    "scoring_mode": "point_race_1_2",
+    "three_foul_loss": false
+  }
+});
+
+export function getRuleSpec(ruleIdOrMode) {
+  if (RULE_MANIFESTS[ruleIdOrMode]) return RULE_MANIFESTS[ruleIdOrMode];
+  if (ruleIdOrMode === "9ball") return RULE_MANIFESTS.bca_9ball_v1;
+  if (ruleIdOrMode === "8ball") return RULE_MANIFESTS.bca_8ball_v1;
+  return null;
+}
+
+export function createMatchState(modeOrRuleId = "bca_8ball_v1", vsHouse = true) {
+  const spec = getRuleSpec(modeOrRuleId);
+  const mode = spec ? spec.game : modeOrRuleId;
   return {
-    mode, // "free" | "8ball" | "9ball"
-    vsHouse, // true = Player vs. House AI, false = Solo / Pass-and-Play
-    turn: "player", // "player" | "house"
-    playerGroup: null, // null | "solids" | "stripes" (8-ball only)
+    mode,
+    ruleId: spec ? spec.rule_id : "free_bank",
+    ruleLabel: spec ? spec.label : "Free Bank",
+    vsHouse,
+    turn: "player",
+    playerGroup: null,
     houseGroup: null,
+    points: { player: 0, house: 0 },
+    consecutiveFouls: { player: 0, house: 0 },
     ballInHand: false,
-    winner: null, // null | "player" | "house"
+    winner: null,
     turnNumber: 1,
-    lastSummary: "Break shot ready.",
+    lastSummary: spec ? `[${spec.label}] Break shot ready.` : "Free-table break shot ready.",
   };
 }
 
-/** Determine which object ball IDs are legal first contacts for the active player. */
 export function getLegalTargetIds(balls, matchState) {
   const active = balls.filter((b) => b.id !== 0 && !b.pocketed);
   if (active.length === 0) return [];
@@ -184,7 +249,8 @@ export function evaluateTurnOutcome(balls, shotEvents, matchState) {
   const objectPots = pocketedIds.filter((id) => id !== 0 && id !== 8);
   if (objectPots.length > 0) {
     // Claim solids/stripes if table was open (and not on break shot turn 1)
-    if (!actorGroup && matchState.turnNumber > 1) {
+    const spec = getRuleSpec(matchState.ruleId) || RULE_MANIFESTS.bca_8ball_v1;
+    if (!actorGroup && (!spec.open_table_after_break || matchState.turnNumber > 1)) {
       const claimed = objectPots[0] <= 7 ? "solids" : "stripes";
       const other = claimed === "solids" ? "stripes" : "solids";
       if (actor === "player") {

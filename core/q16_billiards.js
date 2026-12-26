@@ -1,3 +1,4 @@
+import { stepCueSpinQ16, applyEnglishRailThrowQ16 } from "./spin_physics.js";
 /**
  * Slot 1 (v2.0): Deterministic Q16.16 Billiards, Multi-Ball Collisions & Pockets Kernel
  * File: core/q16_billiards.js
@@ -68,7 +69,9 @@ export const DEFAULT_TABLE = Object.freeze({
   widthQ16: 8 * Q16_ONE,
   heightQ16: 4 * Q16_ONE,
   ballRadiusQ16: toQ16(0.16),
-  pocketRadiusQ16: toQ16(0.28), // Explicit clearance: pocketRadius > ballRadius
+  pocketRadiusQ16: toQ16(0.28),
+  cornerPocketRadiusQ16: toQ16(0.31),
+  sidePocketRadiusQ16: toQ16(0.23),
   dampingQ16: toQ16(0.994),     // Gentle felt roll decay per fixed 60 Hz step
   cushionRestitutionQ16: toQ16(0.96),
   ballRestitutionQ16: toQ16(0.95),
@@ -81,12 +84,12 @@ export function getTablePocketsQ16(table = DEFAULT_TABLE) {
   const H = table.heightQ16;
   const halfW = W >> 1;
   return [
-    { id: "NW", label: "top-left corner", x: 0, y: 0 },
-    { id: "N", label: "top side", x: halfW, y: 0 },
-    { id: "NE", label: "top-right corner", x: W, y: 0 },
-    { id: "SW", label: "bottom-left corner", x: 0, y: H },
-    { id: "S", label: "bottom side", x: halfW, y: H },
-    { id: "SE", label: "bottom-right corner", x: W, y: H },
+    { id: "NW", kind: "corner", radiusQ16: table.cornerPocketRadiusQ16 || toQ16(0.31), label: "top-left corner", x: 0, y: 0 },
+    { id: "N", kind: "side", radiusQ16: table.sidePocketRadiusQ16 || toQ16(0.23), label: "top side", x: halfW, y: 0 },
+    { id: "NE", kind: "corner", radiusQ16: table.cornerPocketRadiusQ16 || toQ16(0.31), label: "top-right corner", x: W, y: 0 },
+    { id: "SW", kind: "corner", radiusQ16: table.cornerPocketRadiusQ16 || toQ16(0.31), label: "bottom-left corner", x: 0, y: H },
+    { id: "S", kind: "side", radiusQ16: table.sidePocketRadiusQ16 || toQ16(0.23), label: "bottom side", x: halfW, y: H },
+    { id: "SE", kind: "corner", radiusQ16: table.cornerPocketRadiusQ16 || toQ16(0.31), label: "bottom-right corner", x: W, y: H },
   ];
 }
 
@@ -262,13 +265,18 @@ export function stepMultiBallQ16(balls, table = DEFAULT_TABLE) {
     if (b.pocketed) continue;
     b.x = addQ16(b.x, b.vx);
     b.y = addQ16(b.y, b.vy);
+    if (b.id === 0) stepCueSpinQ16(b);
     b.unfoldedX = addQ16(b.unfoldedX, b.vx * b.flipX);
     b.unfoldedY = addQ16(b.unfoldedY, b.vy * b.flipY);
 
+    if (b.id === 0 && (b.zQ16 || 0) > table.ballRadiusQ16) continue;
     for (const p of pockets) {
+      const pRad = BigInt(p.radiusQ16 || table.pocketRadiusQ16);
       const dx = BigInt(b.x - p.x);
       const dy = BigInt(b.y - p.y);
-      if (dx * dx + dy * dy <= pocketRSq) {
+      if (dx * dx + dy * dy <= pRad * pRad) {
+        // Side pockets require >= 26.5 deg perpendicular entry (|vy|*2 >= |vx|) so shallow rail shots rattle out
+        if (p.kind === "side" && Math.abs(b.vy) * 2 < Math.abs(b.vx)) continue;
         b.pocketed = true;
         b.vx = 0;
         b.vy = 0;
@@ -310,6 +318,7 @@ export function stepMultiBallQ16(balls, table = DEFAULT_TABLE) {
       rail = rail ? `${rail}-${"south"}` : "south";
     }
     if (bounced) {
+      if (b.id === 0) applyEnglishRailThrowQ16(b, rail);
       events.push({ type: "rail", id: b.id, rail, speedQ16: hypotQ16(b.vx, b.vy) });
     }
   }
@@ -321,6 +330,7 @@ export function stepMultiBallQ16(balls, table = DEFAULT_TABLE) {
     for (let j = i + 1; j < next.length; j += 1) {
       const b = next[j];
       if (b.pocketed) continue;
+      if ((a.id === 0 && (a.zQ16 || 0) > r) || (b.id === 0 && (b.zQ16 || 0) > r)) continue;
       const dx = BigInt(b.x - a.x);
       const dy = BigInt(b.y - a.y);
       const distSq = dx * dx + dy * dy;
@@ -357,6 +367,7 @@ b.vx = addQ16(b.vx, ix);
 b.vy = addQ16(b.vy, iy);
 events.push({
 type: "ball",
+            _impactMarked: (a.id === 0 && (a.hadObjectImpact = true), b.id === 0 && (b.hadObjectImpact = true)),
 a: a.id,
 b: b.id,
 speedQ16: Math.abs(Number(velAlongNormal)),
@@ -371,7 +382,7 @@ for (const b of next) {
 if (b.pocketed) continue;
 b.vx = mulQ16(b.vx, table.dampingQ16);
 b.vy = mulQ16(b.vy, table.dampingQ16);
-if (hypotQ16(b.vx, b.vy) < table.stopSpeedQ16) {
+if (!(b.id === 0 && ((b.zQ16 || 0) > 0 || (b.hadObjectImpact && Math.abs(b.spinForwardQ16 || 0) > 256))) && hypotQ16(b.vx, b.vy) < table.stopSpeedQ16) {
 b.vx = 0;
 b.vy = 0;
 } else {
