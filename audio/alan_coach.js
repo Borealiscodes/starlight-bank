@@ -28,13 +28,18 @@ export function normalizeForAlanTTS(text) {
 export class AlanCoach {
   constructor() {
     this.voiceEnabled = false;
-    this.activeAudio = null;
+    this.activeAudio = typeof Audio !== "undefined" ? new Audio() : null;
   }
 
   toggleVoice() {
     this.voiceEnabled = !this.voiceEnabled;
-    if (!this.voiceEnabled && this.activeAudio) {
-      try { this.activeAudio.pause(); } catch (_) {}
+    if (this.activeAudio) {
+      if (this.voiceEnabled) {
+        // Unlock mobile autoplay gesture with a gentle greeting cue
+        this.speak("Welcome to the academy table.", "pot_clean");
+      } else {
+        try { this.activeAudio.pause(); } catch (_) {}
+      }
     }
     return this.voiceEnabled;
   }
@@ -134,12 +139,15 @@ export class AlanCoach {
     const phoneticText = normalizeForAlanTTS(rawMessage);
     if (!this.voiceEnabled || typeof window === "undefined") return phoneticText;
 
-    if (cueKey && typeof Audio !== "undefined") {
+    if (cueKey && this.activeAudio) {
       try {
-        if (this.activeAudio) this.activeAudio.pause();
-        const wav = new Audio(`./audio/wav/${cueKey}.wav`);
-        this.activeAudio = wav;
-        wav.play().catch(() => this.speakFallbackWebSpeech(phoneticText));
+        this.activeAudio.pause();
+        this.activeAudio.src = `./audio/wav/${cueKey}.wav`;
+        this.activeAudio.currentTime = 0;
+        const p = this.activeAudio.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => this.speakFallbackWebSpeech(phoneticText));
+        }
         return phoneticText;
       } catch (_) {
         this.speakFallbackWebSpeech(phoneticText);

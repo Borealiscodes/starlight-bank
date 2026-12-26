@@ -395,20 +395,26 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       const pad = showMirror ? 1 : 0;
       const span = 1 + pad * 2;
-      const toScreen = (wx, wy) => ({
-        cx: ((wx + pad * tableW) / (span * tableW)) * canvas.width,
-        cy: ((wy + pad * tableH) / (span * tableH)) * canvas.height,
-      });
-
+      const marginPx = showMirror ? 8 : 24;
+      const innerW = canvas.width - marginPx * 2;
+      const innerH = canvas.height - marginPx * 2;
+      function toScreen(wx, wy) {
+        return {
+          cx: marginPx + ((wx + pad * tableW) / (span * tableW)) * innerW,
+          cy: marginPx + ((wy + pad * tableH) / (span * tableH)) * innerH,
+        };
+      }
       const activeTheme = CLOTH_THEMES[clothIdx];
+      // Draw outer mirror rooms first, then primary room on top so its hardwood rails & diamonds are never overlapped
       for (let rx = -pad; rx <= pad; rx++) {
         for (let ry = -pad; ry <= pad; ry++) {
-          drawRegulationRoom(ctx, toScreen, rx, ry, tableW, tableH, rx === 0 && ry === 0, activeTheme, diamondSights);
+          if (rx === 0 && ry === 0) continue;
+          drawRegulationRoom(ctx, toScreen, rx, ry, tableW, tableH, false, activeTheme, diamondSights, 10);
         }
       }
-
+      drawRegulationRoom(ctx, toScreen, 0, 0, tableW, tableH, true, activeTheme, diamondSights, showMirror ? 10 : 20);
       for (const p of pockets) {
-        const rPocket = (fromQ16(p.radiusQ16 || DEFAULT_TABLE.pocketRadiusQ16) / (span * tableW)) * canvas.width;
+        const rPocket = (fromQ16(p.radiusQ16 || DEFAULT_TABLE.pocketRadiusQ16) / (span * tableW)) * innerW;
         const pt = toScreen(fromQ16(p.x), fromQ16(p.y));
         ctx.fillStyle = "#090d16";
         ctx.strokeStyle = "#f5d061";
@@ -458,7 +464,7 @@
         const sz = match.academyDrill.shapeZone;
         if (sz) {
           const sPos = toScreen(sz.x, sz.y);
-          const sRad = (sz.radius / (span * tableW)) * canvas.width;
+          const sRad = (sz.radius / (span * tableW)) * innerW;
           ctx.save();
           ctx.fillStyle = "rgba(110, 231, 183, 0.12)";
           ctx.strokeStyle = "#6ee7b7";
@@ -483,7 +489,7 @@
             const gPos = toScreen(guides.hit.ghost.x, guides.hit.ghost.y);
             const oEnd = toScreen(guides.hit.objectEnd.x, guides.hit.objectEnd.y);
             const tEnd = toScreen(guides.hit.tangentEnd.x, guides.hit.tangentEnd.y);
-            const gRad = (fromQ16(DEFAULT_TABLE.ballRadiusQ16) / (span * tableW)) * canvas.width;
+            const gRad = (fromQ16(DEFAULT_TABLE.ballRadiusQ16) / (span * tableW)) * innerW;
             ctx.strokeStyle = "#7ce8ff";
             ctx.setLineDash([3, 3]);
             ctx.beginPath();
@@ -514,7 +520,7 @@
         ctx.setLineDash([]);
       }
 
-      const rBall = (fromQ16(DEFAULT_TABLE.ballRadiusQ16) / (span * tableW)) * canvas.width;
+      const rBall = (fromQ16(DEFAULT_TABLE.ballRadiusQ16) / (span * tableW)) * innerW;
       for (const b of balls) {
         if (b.pocketed) continue;
         const pos = toScreen(fromQ16(b.x), fromQ16(b.y));
@@ -753,13 +759,43 @@ window.requestAnimationFrame(loop);
     btnPassBack.style.color = "#f5d061";
     btnPush.insertAdjacentElement("afterend", btnPassBack);
 
+    const btnCallBall = document.createElement("button");
+    btnCallBall.id = "btn-call-ball";
+    btnCallBall.type = "button";
+    btnCallBall.textContent = "Call Ball (O)";
+    btnCall.insertAdjacentElement("beforebegin", btnCallBall);
+
     const POCKET_ORDER = ["NW", "N", "NE", "SE", "S", "SW"];
+    let callBallIdx = 0;
     let callPocketIdx = -1;
+
+    function getActiveCalledBallId() {
+      const legal = getLegalTargetIds(balls, match);
+      if (legal.length === 0) return null;
+      if (match.calledBallId && legal.includes(match.calledBallId)) return match.calledBallId;
+      return legal[callBallIdx % legal.length];
+    }
+
+    function cycleCalledBall(specificBallId = null) {
+      if (match.mode !== "8ball" || match.turn !== "player" || moving) return;
+      const legal = getLegalTargetIds(balls, match);
+      if (legal.length === 0) return;
+      if (specificBallId && legal.includes(specificBallId)) {
+        callBallIdx = legal.indexOf(specificBallId);
+      } else {
+        callBallIdx = (callBallIdx + 1) % legal.length;
+      }
+      const chosenBall = legal[callBallIdx];
+      const chosenPocket = match.calledPocketId || POCKET_ORDER[0];
+      callPocketIdx = POCKET_ORDER.indexOf(chosenPocket);
+      match = setCalledShot(match, chosenBall, chosenPocket);
+      announceStatus(statusEl, match.lastSummary);
+      syncRuleActionButtons();
+    }
 
     function cycleCalledPocket(specificPocketId = null) {
       if (match.mode !== "8ball" || match.turn !== "player" || moving) return;
-      const legal = getLegalTargetIds(balls, match);
-      const targetId = legal.length > 0 ? legal[0] : null;
+      const targetId = getActiveCalledBallId();
       if (!targetId) return;
 
       if (specificPocketId) {
@@ -775,10 +811,15 @@ window.requestAnimationFrame(loop);
         }
       }
       announceStatus(statusEl, match.lastSummary);
+      syncRuleActionButtons();
     }
+
+    btnCallBall.addEventListener("click", () => cycleCalledBall());
 
     function syncRuleActionButtons() {
       const is8Ball = match.mode === "8ball" && !match.winner;
+      btnCallBall.style.display = is8Ball ? "inline-block" : "none";
+      btnCallBall.textContent = match.calledBallId ? "Ball: #" + match.calledBallId + " (O)" : "Call Ball (O)";
       btnCall.style.display = is8Ball ? "inline-block" : "none";
       btnCall.textContent = match.calledBallId && match.calledPocketId
         ? "Call: #" + match.calledBallId + " -> " + match.calledPocketId + " (K)"
@@ -830,10 +871,21 @@ window.requestAnimationFrame(loop);
           return;
         }
       }
+      const legal = getLegalTargetIds(balls, match);
+      for (const b of balls) {
+        if (b.pocketed || !legal.includes(b.id)) continue;
+        const dist = Math.hypot(px - fromQ16(b.x), py - fromQ16(b.y));
+        if (dist <= 0.30) {
+          e.stopImmediatePropagation();
+          cycleCalledBall(b.id);
+          return;
+        }
+      }
     }, true);
 
     window.addEventListener("keydown", e => {
-      if (e.key === "k" || e.key === "K") cycleCalledPocket();
+      if (e.key === "o" || e.key === "O") cycleCalledBall();
+      else if (e.key === "k" || e.key === "K") cycleCalledPocket();
       else if ((e.key === "p" || e.key === "P") && match.pushOutAvailable && match.turn === "player") btnPush.click();
     });
 
