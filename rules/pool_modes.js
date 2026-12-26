@@ -231,17 +231,45 @@ export function chooseHouseShot(balls, matchState, table = DEFAULT_TABLE) {
     return { aimDeg: 0, powerPct: 50, reason: "House aligns center table." };
   }
 
-  const cueX = fromQ16(cue.x);
-  const cueY = fromQ16(cue.y);
   const ballR = fromQ16(table.ballRadiusQ16);
   const W = fromQ16(table.widthQ16);
   const H = fromQ16(table.heightQ16);
   const pockets = getTablePocketsQ16(table).map((p) => ({
-    id: p.id,
-    label: p.label,
-    x: fromQ16(p.x),
-    y: fromQ16(p.y),
+    id: p.id, label: p.label, x: fromQ16(p.x), y: fromQ16(p.y),
   }));
+
+  // Strategic Ball-in-Hand placement: spot cue ball 3.2*R behind the cleanest ghost-ball pocket line
+  if (matchState.ballInHand) {
+    let bestSpot = null;
+    for (const t of targets) {
+      const tx = fromQ16(t.x), ty = fromQ16(t.y);
+      for (const p of pockets) {
+        const dx = p.x - tx, dy = p.y - ty;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.2) continue;
+        const ux = dx / dist, uy = dy / dist;
+        const sx = tx - ux * (ballR * 3.4);
+        const sy = ty - uy * (ballR * 3.4);
+        if (sx < ballR * 1.3 || sx > W - ballR * 1.3 || sy < ballR * 1.3 || sy > H - ballR * 1.3) continue;
+        const blocked = balls.some(o => !o.pocketed && o.id !== 0 && Math.hypot(fromQ16(o.x) - sx, fromQ16(o.y) - sy) < ballR * 2.15);
+        if (blocked) continue;
+        const score = 1 / (1 + 0.2 * dist);
+        if (!bestSpot || score > bestSpot.score) {
+          bestSpot = { score, x: sx, y: sy, targetId: t.id, pocketLabel: p.label };
+        }
+      }
+    }
+    if (bestSpot) {
+      cue.x = toQ16(bestSpot.x);
+      cue.y = toQ16(bestSpot.y);
+      cue.unfoldedX = cue.x;
+      cue.unfoldedY = cue.y;
+    }
+  }
+
+
+  const cueX = fromQ16(cue.x);
+  const cueY = fromQ16(cue.y);
 
   let best = null;
 
