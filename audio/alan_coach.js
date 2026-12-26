@@ -99,7 +99,7 @@ export class AlanCoach {
     }
     if (firstHitId === null) {
       return {
-        cueKey: null,
+        cueKey: "drill_3_stun",
         text: "Missed contact—line up the ghost-ball circle two radii behind your target ball before stroking.",
       };
     }
@@ -110,7 +110,7 @@ export class AlanCoach {
       };
     }
     return {
-      cueKey: null,
+      cueKey: "pot_clean",
       text: "Solid hit—adjust your aim a fraction and keep your cue level through the ball.",
     };
   }
@@ -139,12 +139,14 @@ export class AlanCoach {
     const phoneticText = normalizeForAlanTTS(rawMessage);
     if (!this.voiceEnabled || typeof window === "undefined") return phoneticText;
 
-    if (cueKey && this.activeAudio) {
+    if (cueKey && typeof Audio !== "undefined") {
       try {
-        this.activeAudio.pause();
-        this.activeAudio.src = `./audio/wav/${cueKey}.wav`;
-        this.activeAudio.currentTime = 0;
-        const p = this.activeAudio.play();
+        if (this.activeAudio) {
+          try { this.activeAudio.pause(); } catch (_) {}
+        }
+        const wav = new Audio(`./audio/wav/${cueKey}.wav`);
+        this.activeAudio = wav;
+        const p = wav.play();
         if (p && typeof p.catch === "function") {
           p.catch(() => this.speakFallbackWebSpeech(phoneticText));
         }
