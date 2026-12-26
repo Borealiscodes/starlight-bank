@@ -1,5 +1,5 @@
 /**
- * Slot 11 (v2.7): Regulation Pool Table Craft, Diamond Sights & Tapered Cue Renderer
+ * Slot 11 (v2.7.1): Regulation Pool Table Craft, Inset Diamond Sights & Rigid 3D Sphere Renderer
  * File: web/table_craft.js
  * Zero dependencies | Deterministic Q16.16 sight coordinates | Zero strobe
  */
@@ -8,11 +8,20 @@ import { DEFAULT_TABLE, fromQ16 } from "../core/q16_billiards.js";
 
 export const CLOTH_THEMES = Object.freeze([
   {
+    id: "slate",
+    label: "Midnight Slate",
+    bed: "#172138",
+    bedAlt: "#111829",
+    railWood: "#3b2314",
+    railTrim: "#633b22",
+    brass: "#f5d061",
+    line: "rgba(124, 232, 255, 0.24)",
+  },
+  {
     id: "green",
     label: "Championship Green",
     bed: "#155e36",
     bedAlt: "#0f4628",
-    cushion: "#0d3b21",
     railWood: "#4a2511",
     railTrim: "#783f1d",
     brass: "#d4af37",
@@ -23,29 +32,13 @@ export const CLOTH_THEMES = Object.freeze([
     label: "Tournament Blue",
     bed: "#1d4ed8",
     bedAlt: "#1e3a8a",
-    cushion: "#172554",
     railWood: "#3b2314",
     railTrim: "#633b22",
     brass: "#d4af37",
     line: "rgba(248, 250, 252, 0.24)",
   },
-  {
-    id: "slate",
-    label: "Midnight Slate",
-    bed: "#172138",
-    bedAlt: "#111829",
-    cushion: "#0f172a",
-    railWood: "#2d1f18",
-    railTrim: "#4a3328",
-    brass: "#f5d061",
-    line: "rgba(124, 232, 255, 0.22)",
-  },
 ]);
 
-/**
- * Compute exact 1/8-table Diamond System aiming sights in Q16.16 integer coordinates.
- * Long rails have 6 diamonds (1..3, 5..7; 4 is the side pocket); short rails have 3 (1..3).
- */
 export function computeDiamondSightsQ16(table = DEFAULT_TABLE) {
   const W = table.widthQ16;
   const H = table.heightQ16;
@@ -64,36 +57,36 @@ export function computeDiamondSightsQ16(table = DEFAULT_TABLE) {
   return sights;
 }
 
-/** Render a single regulation table room (hardwood apron, baize, head string, spots, diamonds). */
-export function drawRegulationRoom(ctx, toScreen, rx, ry, tableW, tableH, primary, theme, sights) {
+/** Render a single regulation table room with visible hardwood rails & mother-of-pearl diamonds. */
+export function drawRegulationRoom(ctx, toScreen, rx, ry, tableW, tableH, primary, theme, sights, railPadPx = 18) {
   const tl = toScreen(rx * tableW, ry * tableH);
   const br = toScreen((rx + 1) * tableW, (ry + 1) * tableH);
   const rw = br.cx - tl.cx;
   const rh = br.cy - tl.cy;
 
   if (primary) {
+    const pad = Math.max(10, railPadPx);
     // Bevelled hardwood rail frame around the primary playing surface
-    const railPad = Math.max(10, Math.min(20, rw * 0.026));
     ctx.fillStyle = theme.railWood;
-    ctx.fillRect(tl.cx - railPad, tl.cy - railPad, rw + railPad * 2, rh + railPad * 2);
+    ctx.fillRect(tl.cx - pad, tl.cy - pad, rw + pad * 2, rh + pad * 2);
     ctx.strokeStyle = theme.railTrim;
     ctx.lineWidth = 2;
-    ctx.strokeRect(tl.cx - railPad, tl.cy - railPad, rw + railPad * 2, rh + railPad * 2);
+    ctx.strokeRect(tl.cx - pad, tl.cy - pad, rw + pad * 2, rh + pad * 2);
 
     // Brushed-brass corner plates
     ctx.fillStyle = theme.brass;
-    const plate = railPad * 1.15;
+    const plate = pad * 1.12;
     for (const [px, py] of [
-      [tl.cx - railPad, tl.cy - railPad],
-      [br.cx + railPad - plate, tl.cy - railPad],
-      [tl.cx - railPad, br.cy + railPad - plate],
-      [br.cx + railPad - plate, br.cy + railPad - plate],
+      [tl.cx - pad, tl.cy - pad],
+      [br.cx + pad - plate, tl.cy - pad],
+      [tl.cx - pad, br.cy + pad - plate],
+      [br.cx + pad - plate, br.cy + pad - plate],
     ]) {
       ctx.fillRect(px, py, plate, plate);
     }
 
     // Inlaid mother-of-pearl aiming diamonds along the hardwood rail apron
-    const dSize = Math.max(2.6, railPad * 0.24);
+    const dSize = Math.max(2.6, pad * 0.22);
     ctx.fillStyle = "#f8fafc";
     ctx.strokeStyle = "#090d16";
     ctx.lineWidth = 0.8;
@@ -101,10 +94,10 @@ export function drawRegulationRoom(ctx, toScreen, rx, ry, tableW, tableH, primar
       const pt = toScreen(fromQ16(s.xQ16), fromQ16(s.yQ16));
       let dx = pt.cx;
       let dy = pt.cy;
-      if (s.rail === "N") dy -= railPad * 0.52;
-      else if (s.rail === "S") dy += railPad * 0.52;
-      else if (s.rail === "W") dx -= railPad * 0.52;
-      else if (s.rail === "E") dx += railPad * 0.52;
+      if (s.rail === "N") dy -= pad * 0.5;
+      else if (s.rail === "S") dy += pad * 0.5;
+      else if (s.rail === "W") dx -= pad * 0.5;
+      else if (s.rail === "E") dx += pad * 0.5;
 
       ctx.beginPath();
       ctx.moveTo(dx, dy - dSize);
@@ -121,15 +114,12 @@ export function drawRegulationRoom(ctx, toScreen, rx, ry, tableW, tableH, primar
   ctx.fillStyle = primary ? theme.bed : theme.bedAlt;
   ctx.fillRect(tl.cx, tl.cy, rw, rh);
 
-  // Subtle cushion bevel border
-  ctx.strokeStyle = primary ? theme.brass : "rgba(124, 232, 255, 0.22)";
-  ctx.lineWidth = primary ? 2 : 1;
-  if (!primary) ctx.setLineDash([4, 4]);
+  // Cushion rail border (drawn cleanly on both primary and mirrored rooms)
+  ctx.strokeStyle = primary ? theme.brass : theme.railTrim;
+  ctx.lineWidth = primary ? 2 : 1.4;
   ctx.strokeRect(tl.cx, tl.cy, rw, rh);
-  ctx.setLineDash([]);
 
   if (primary) {
-    // Head-string (kitchen) balkline at x = W/4, head spot, and foot spot (3W/4)
     const headTop = toScreen(tableW * 0.25, 0);
     const headBot = toScreen(tableW * 0.25, tableH);
     ctx.strokeStyle = theme.line;
@@ -149,90 +139,17 @@ export function drawRegulationRoom(ctx, toScreen, rx, ry, tableW, tableH, primar
   }
 }
 
-/** Draw tapered wooden cue stick behind the cue ball + top-right chalk contact reticle. */
-export function drawCueStickAndReticle(ctx, canvas, cPos, rBall, aimDeg, powerPct, tipX, tipY, elevationDeg) {
-  const rad = (aimDeg * Math.PI) / 180;
-  const backX = -Math.cos(rad);
-  const backY = -Math.sin(rad);
-  const pullback = rBall * 1.45 + (powerPct / 100) * rBall * 3.2;
-  const cueLen = Math.max(85, rBall * 13);
-
-  const tipStartX = cPos.cx + backX * pullback;
-  const tipStartY = cPos.cy + backY * pullback;
-  const buttEndX = tipStartX + backX * cueLen;
-  const buttEndY = tipStartY + backY * cueLen;
-
-  // Tapered ash shaft
-  ctx.save();
-  ctx.strokeStyle = "#e7cfa0";
-  ctx.lineWidth = Math.max(2.4, rBall * 0.34);
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(tipStartX, tipStartY);
-  ctx.lineTo(buttEndX, buttEndY);
-  ctx.stroke();
-
-  // Dark walnut butt wrap
-  ctx.strokeStyle = "#3b1d0e";
-  ctx.lineWidth = Math.max(3.6, rBall * 0.52);
-  ctx.beginPath();
-  ctx.moveTo(tipStartX + backX * cueLen * 0.58, tipStartY + backY * cueLen * 0.58);
-  ctx.lineTo(buttEndX, buttEndY);
-  ctx.stroke();
-
-  // Blue chalk leather tip
-  ctx.fillStyle = "#38bdf8";
-  ctx.beginPath();
-  ctx.arc(tipStartX, tipStartY, Math.max(1.8, rBall * 0.22), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Mini 2D cue-ball chalk reticle in top-right HUD corner showing (tipX, tipY) & elevation
-  const retR = 18;
-  const retCx = canvas.width - retR - 14;
-  const retCy = retR + 14;
-  ctx.save();
-  ctx.fillStyle = "rgba(11, 15, 25, 0.82)";
-  ctx.beginPath();
-  ctx.arc(retCx, retCy, retR + 4, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "#f8fafc";
-  ctx.beginPath();
-  ctx.arc(retCx, retCy, retR, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = "rgba(15, 23, 42, 0.25)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(retCx - retR, retCy);
-  ctx.lineTo(retCx + retR, retCy);
-  ctx.moveTo(retCx, retCy - retR);
-  ctx.lineTo(retCx, retCy + retR);
-  ctx.stroke();
-
-  // Chalk contact dot (note: negative tipY = low/draw = lower on ball face)
-  const dotX = retCx + (tipX / 0.65) * (retR * 0.72);
-  const dotY = retCy - (tipY / 0.65) * (retR * 0.72);
-  ctx.fillStyle = elevationDeg >= 30 ? "#f59e0b" : "#0284c7";
-  ctx.beginPath();
-  ctx.arc(dotX, dotY, 3.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 /**
  * Render a billiard ball honestly from its Q16.16 3x3 orthogonal orientation matrix (b.orientQ16).
- * Column 2 (m[2], m[5], m[8]) is the 3D North Pole where the number badge sits;
- * the colored stripe (balls 9..15) is the great-circle equator perpendicular to that pole.
+ * Uses continuous 3D great-circle projection so the stripe equator never flips 180 deg across zenith.
  */
 export function drawBallFromOrientQ16(ctx, pos, rBall, b, ballColor, isBallInHand) {
   const m = b.orientQ16;
+  // Column 2 is the 3D pole (px, py, pz) where the number circle sits
   const px = m ? m[2] / 65536 : 0;
   const py = m ? m[5] / 65536 : -0.22;
   const pz = m ? m[8] / 65536 : 0.975;
 
-  // Airborne jump height visual scale & slate drop shadow
   const zHeight = b.id === 0 && b.zQ16 ? Math.max(0, b.zQ16 / 65536) : 0;
   const drawR = rBall * (1 + zHeight * 0.45);
 
@@ -254,20 +171,34 @@ export function drawBallFromOrientQ16(ctx, pos, rBall, b, ballColor, isBallInHan
   ctx.fillStyle = b.id >= 9 ? "#f8fafc" : ballColor;
   ctx.fillRect(pos.cx - drawR, pos.cy - drawR, drawR * 2, drawR * 2);
 
-  // Great-circle stripe band perpendicular to the 3D pole (px, py, pz)
+  // Continuous 3D equator stripe band perpendicular to pole (px, py, pz) without atan2 flips
   if (b.id >= 9) {
-    const tiltAngle = Math.atan2(py, px);
-    const radialOffset = Math.hypot(px, py) * drawR * 0.72;
-    const bandHalfWidth = drawR * (0.48 + 0.14 * Math.abs(pz));
-    ctx.save();
-    ctx.translate(pos.cx, pos.cy);
-    ctx.rotate(tiltAngle);
+    const xyLen = Math.hypot(px, py);
+    // Unit tangent along the equator in screen plane: (-py, px) / xyLen (fallback horizontal when pole is dead-center)
+    const tx = xyLen > 1e-4 ? -py / xyLen : 1;
+    const ty = xyLen > 1e-4 ? px / xyLen : 0;
+    // Normal along pole tilt direction: (px, py) / xyLen
+    const nx = xyLen > 1e-4 ? px / xyLen : 0;
+    const ny = xyLen > 1e-4 ? py / xyLen : 1;
+
+    // Equator center shifts opposite the pole tilt by xyLen * drawR, while its width foreshortens by |pz|
+    const centerShift = xyLen * drawR * 0.65;
+    const halfBand = drawR * (0.46 + 0.16 * Math.abs(pz));
+
+    const cxBand = pos.cx + nx * centerShift;
+    const cyBand = pos.cy + ny * centerShift;
+
     ctx.fillStyle = ballColor;
-    ctx.fillRect(radialOffset - bandHalfWidth, -drawR * 1.2, bandHalfWidth * 2, drawR * 2.4);
-    ctx.restore();
+    ctx.beginPath();
+    ctx.moveTo(cxBand - tx * drawR * 1.4 - nx * halfBand, cyBand - ty * drawR * 1.4 - ny * halfBand);
+    ctx.lineTo(cxBand + tx * drawR * 1.4 - nx * halfBand, cyBand + ty * drawR * 1.4 - ny * halfBand);
+    ctx.lineTo(cxBand + tx * drawR * 1.4 + nx * halfBand, cyBand + ty * drawR * 1.4 + ny * halfBand);
+    ctx.lineTo(cxBand - tx * drawR * 1.4 + nx * halfBand, cyBand - ty * drawR * 1.4 + ny * halfBand);
+    ctx.closePath();
+    ctx.fill();
   }
 
-  // Subtle top-left spherical shading for depth
+  // Subtle top-left spherical shading
   const grad = ctx.createRadialGradient(
     pos.cx - drawR * 0.32, pos.cy - drawR * 0.32, drawR * 0.1,
     pos.cx, pos.cy, drawR
@@ -278,7 +209,7 @@ export function drawBallFromOrientQ16(ctx, pos, rBall, b, ballColor, isBallInHan
   ctx.fillStyle = grad;
   ctx.fillRect(pos.cx - drawR, pos.cy - drawR, drawR * 2, drawR * 2);
 
-  // Number badge (1..15) or red chalk/spin marker (cue ball 0) projected on upper hemisphere (pz > 0.12)
+  // Number badge (1..15) or red chalk marker (0) locked to the 3D pole (px, py, pz)
   if (b.id > 0 && drawR >= 7 && pz > 0.12) {
     const bx = pos.cx + px * drawR * 0.72;
     const by = pos.cy + py * drawR * 0.72;
@@ -302,14 +233,12 @@ export function drawBallFromOrientQ16(ctx, pos, rBall, b, ballColor, isBallInHan
   }
   ctx.restore();
 
-  // Crisp outer ball rim
   ctx.strokeStyle = b.id === 0 ? "#f5d061" : "#090d16";
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.arc(pos.cx, pos.cy, drawR, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Emerald Ball-in-Hand halo
   if (b.id === 0 && isBallInHand) {
     ctx.save();
     ctx.strokeStyle = "#6ee7b7";
@@ -320,4 +249,68 @@ export function drawBallFromOrientQ16(ctx, pos, rBall, b, ballColor, isBallInHan
     ctx.stroke();
     ctx.restore();
   }
+}
+
+export function drawCueStickAndReticle(ctx, canvas, cPos, rBall, aimDeg, powerPct, tipX, tipY, elevationDeg) {
+  const rad = (aimDeg * Math.PI) / 180;
+  const backX = -Math.cos(rad);
+  const backY = -Math.sin(rad);
+  const pullback = rBall * 1.45 + (powerPct / 100) * rBall * 3.2;
+  const cueLen = Math.max(85, rBall * 13);
+
+  const tipStartX = cPos.cx + backX * pullback;
+  const tipStartY = cPos.cy + backY * pullback;
+  const buttEndX = tipStartX + backX * cueLen;
+  const buttEndY = tipStartY + backY * cueLen;
+
+  ctx.save();
+  ctx.strokeStyle = "#e7cfa0";
+  ctx.lineWidth = Math.max(2.4, rBall * 0.34);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(tipStartX, tipStartY);
+  ctx.lineTo(buttEndX, buttEndY);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#3b1d0e";
+  ctx.lineWidth = Math.max(3.6, rBall * 0.52);
+  ctx.beginPath();
+  ctx.moveTo(tipStartX + backX * cueLen * 0.58, tipStartY + backY * cueLen * 0.58);
+  ctx.lineTo(buttEndX, buttEndY);
+  ctx.stroke();
+
+  ctx.fillStyle = "#38bdf8";
+  ctx.beginPath();
+  ctx.arc(tipStartX, tipStartY, Math.max(1.8, rBall * 0.22), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const retR = 16;
+  const retCx = canvas.width - retR - 26;
+  const retCy = retR + 26;
+  ctx.save();
+  ctx.fillStyle = "rgba(11, 15, 25, 0.85)";
+  ctx.beginPath();
+  ctx.arc(retCx, retCy, retR + 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.beginPath();
+ctx.arc(retCx, retCy, retR, 0, Math.PI * 2);
+ctx.fill();
+ctx.strokeStyle = "rgba(15, 23, 42, 0.25)";
+ctx.lineWidth = 1;
+ctx.beginPath();
+ctx.moveTo(retCx - retR, retCy);
+ctx.lineTo(retCx + retR, retCy);
+ctx.moveTo(retCx, retCy - retR);
+ctx.lineTo(retCx, retCy + retR);
+ctx.stroke();
+const dotX = retCx + (tipX / 0.65) * (retR * 0.72);
+const dotY = retCy - (tipY / 0.65) * (retR * 0.72);
+ctx.fillStyle = elevationDeg >= 30 ? "#f59e0b" : "#0284c7";
+ctx.beginPath();
+ctx.arc(dotX, dotY, 3.2, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
 }
