@@ -118,8 +118,8 @@ test("Audio ceiling stays <= 850 Hz and Braille speed bar renders 5 Unicode cell
 });
 
 test("web/index.html has closed tags and valid ES module script syntax", () => {
-  const html = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
-  assert.ok(html.includes("</html>"), "web/index.html is missing closing </html> tag");
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.ok(html.includes("</html>"), "index.html is missing closing </html> tag");
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
   assert.ok(match, "Missing <script type=\"module\"> block in web/index.html");
   execFileSync(process.execPath, ["--input-type=module", "--check"], { input: match[1] });
