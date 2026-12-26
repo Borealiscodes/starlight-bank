@@ -348,21 +348,71 @@
         ctx.setLineDash([]);
       }
 
-      const rBall = (fromQ16(DEFAULT_TABLE.ballRadiusQ16) / (span * tableW)) * canvas.width;
+      const rWorld = fromQ16(DEFAULT_TABLE.ballRadiusQ16);
+      const rBall = (rWorld / (span * tableW)) * canvas.width;
       for (const b of balls) {
         if (b.pocketed) continue;
         const pos = toScreen(fromQ16(b.x), fromQ16(b.y));
-        ctx.fillStyle = b.id >= 9 ? "#f8fafc" : BALL_COLORS[b.id];
+        const rx = fromQ16(b.rollX || 0) / rWorld;
+        const ry = fromQ16(b.rollY || 0) / rWorld;
+        const rollAngle = Math.atan2(ry, rx);
+        const rollDist = Math.hypot(rx, ry);
+
+        ctx.save();
         ctx.beginPath();
         ctx.arc(pos.cx, pos.cy, rBall, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.clip();
+
+        // Base sphere fill
+        ctx.fillStyle = b.id >= 9 ? "#f8fafc" : BALL_COLORS[b.id];
+        ctx.fillRect(pos.cx - rBall, pos.cy - rBall, rBall * 2, rBall * 2);
+
+        // Tumbling stripe band for balls 9..15 aligned to rolling direction
         if (b.id >= 9) {
+          ctx.save();
+          ctx.translate(pos.cx, pos.cy);
+          ctx.rotate(rollAngle);
+          const bandShift = Math.sin(rollDist) * rBall * 0.58;
           ctx.fillStyle = BALL_COLORS[b.id];
-          ctx.fillRect(pos.cx - rBall * 0.85, pos.cy - rBall * 0.45, rBall * 1.7, rBall * 0.9);
+          ctx.fillRect(-rBall * 1.1, bandShift - rBall * 0.46, rBall * 2.2, rBall * 0.92);
+          ctx.restore();
         }
+
+        // Orbiting number badge (or red spin dot on cue ball) rolling across hemisphere
+        const sx = Math.sin(rx);
+        const sy = Math.sin(ry);
+        const cosVis = Math.cos(Math.min(Math.PI * 0.48, Math.hypot(sx, sy)));
+        if (b.id > 0 && rBall >= 7 && cosVis > 0.22) {
+          const bx = pos.cx + sx * rBall * 0.45;
+          const by = pos.cy + sy * rBall * 0.45;
+          const badgeR = rBall * 0.46 * (0.55 + 0.45 * cosVis);
+          ctx.fillStyle = "#f8fafc";
+          ctx.beginPath();
+          ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#090d16";
+          ctx.font = "bold " + Math.max(7, Math.round(badgeR * 1.45)) + "px monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(b.id), bx, by + 0.5);
+        } else if (b.id === 0 && rBall >= 6) {
+          const dx = pos.cx + sx * rBall * 0.54;
+          const dy = pos.cy + sy * rBall * 0.54;
+          ctx.fillStyle = "rgba(220, 38, 38, 0.85)";
+          ctx.beginPath();
+          ctx.arc(dx, dy, Math.max(2, rBall * 0.18), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Outer ball rim
         ctx.strokeStyle = b.id === 0 ? "#f5d061" : "#090d16";
         ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(pos.cx, pos.cy, rBall, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Emerald Ball-in-Hand placement halo
         if (b.id === 0 && match.ballInHand) {
           ctx.save();
           ctx.strokeStyle = "#6ee7b7";
@@ -372,17 +422,6 @@
           ctx.arc(pos.cx, pos.cy, rBall * 1.65, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
-        }
-        if (b.id > 0 && rBall >= 7) {
-          ctx.fillStyle = "#f8fafc";
-          ctx.beginPath();
-          ctx.arc(pos.cx, pos.cy, rBall * 0.48, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#090d16";
-          ctx.font = "bold " + Math.max(8, Math.round(rBall * 0.7)) + "px monospace";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(String(b.id), pos.cx, pos.cy + 0.5);
         }
       }
     }
