@@ -1,11 +1,11 @@
 /**
- * Slot 5 (v2.3): 68 BPM Contemplative Zero-Gravity Techno Melody & Toggleable Clack
+ * Slot 5 (v2.4): Undertale-Inspired 4-Bar Leitmotif & Spherical Billiard Impact Synth
  * File: access/temple_techno_audio.js
  * Zero dependencies | Mute-by-default | Hard <= 850 Hz master low-pass ceiling
  */
 
 export const MAX_FREQ_HZ = 850;
-export const PULSE_BPM = 68;
+export const PULSE_BPM = 76;
 export const DRONE_D2_HZ = 73.42;
 
 export const PENTATONIC_HZ = Object.freeze([
@@ -20,18 +20,38 @@ export const PENTATONIC_HZ = Object.freeze([
   440.00, // A4
 ]);
 
-// Subtle per-ball pitch steps <= 520 Hz
+// Fundamental spherical resonance modes (480 Hz - 570 Hz; 1.48x mode <= 844 Hz < 850 Hz)
 export const BALL_CHIME_HZ = Object.freeze([
-  329.63, 293.66, 311.13, 329.63, 349.23, 369.99, 392.00, 415.30,
-  220.00, 440.00, 455.00, 470.00, 485.00, 500.00, 510.00, 520.00,
+  535.0, 500.0, 505.0, 510.0, 515.0, 520.0, 525.0, 530.0,
+  480.0, 540.0, 545.0, 550.0, 555.0, 560.0, 565.0, 570.0,
 ]);
 
-// 32-step (2-bar) contemplative Ender's-Game-style D-minor space-techno melody (<= 392 Hz)
-const ZEN_MELODY_HZ = Object.freeze([
-  146.83, 0, 220.00, 0, 349.23, 0, 329.63, 293.66,
-  261.63, 0, 220.00, 0, 196.00, 0, 220.00, 0,
-  146.83, 0, 261.63, 0, 392.00, 0, 349.23, 329.63,
-  293.66, 0, 220.00, 174.61, 146.83, 0, 0, 0,
+// 64-step (4-bar) Undertale-inspired lyrical D-minor leitmotif (Lead Voice <= 440 Hz)
+const UNDERTALE_LEAD_HZ = Object.freeze([
+  // Bar 1: Tender rising question (D4 -> A4 -> G4 -> F4 -> E4 -> D4)
+  293.66, 0, 440.00, 0, 392.00, 0, 349.23, 329.63,
+  293.66, 0, 0, 261.63, 293.66, 0, 220.00, 0,
+  // Bar 2: Warm answer (F4 -> E4 -> D4 -> C4 -> A3 -> G3 -> A3)
+  349.23, 0, 329.63, 0, 293.66, 0, 261.63, 220.00,
+  196.00, 0, 220.00, 0, 174.61, 0, 0, 0,
+  // Bar 3: Soaring variation (D4 -> F4 -> A4 -> G4 -> F4 -> G4 -> A4)
+  293.66, 349.23, 440.00, 0, 392.00, 349.23, 392.00, 0,
+  440.00, 0, 349.23, 0, 329.63, 0, 293.66, 0,
+  // Bar 4: Nostalgic cadence home (C4 -> E4 -> D4 -> A3 -> D4)
+  261.63, 0, 329.63, 0, 293.66, 0, 220.00, 196.00,
+  174.61, 0, 196.00, 0, 146.83, 0, 0, 0,
+]);
+
+// Counter-melody & warm bassline underneath the lead (<= 220 Hz)
+const UNDERTALE_BASS_HZ = Object.freeze([
+  146.83, 0, 220.00, 0, 174.61, 0, 220.00, 0,
+  146.83, 0, 220.00, 0, 174.61, 0, 146.83, 0,
+  116.54, 0, 174.61, 0, 146.83, 0, 174.61, 0, // Bb2 -> F3 -> D3
+  130.81, 0, 196.00, 0, 146.83, 0, 110.00, 0, // C3 -> G3 -> D3 -> A2
+  146.83, 0, 220.00, 0, 174.61, 0, 220.00, 0,
+  116.54, 0, 174.61, 0, 130.81, 0, 196.00, 0,
+  130.81, 0, 196.00, 0, 110.00, 0, 164.81, 0,
+  146.83, 0, 110.00, 0, 73.42,  0, 0,      0,
 ]);
 
 const BRAILLE_LEVELS = ["\u2800", "\u2840", "\u2844", "\u2846", "\u2847", "\u28F7", "\u28FF"];
@@ -59,11 +79,11 @@ export class TempleTechnoAudio {
     this.ctx = null;
     this.masterFilter = null;
     this.masterGain = null;
-    this.noiseBuffer = null;
+    this.impulseBuffer = null;
     this.timerId = null;
     this.step = 0;
     this.running = false;
-    this.clackEnabled = false; // Sensory-friendly soft felt tap by default; toggleable
+    this.clackEnabled = false;
     this.lastEventTime = new Map();
   }
 
@@ -84,11 +104,12 @@ export class TempleTechnoAudio {
     this.masterFilter.connect(this.masterGain);
     this.masterGain.connect(this.ctx.destination);
 
-    const len = Math.floor(this.ctx.sampleRate * 0.025);
-    this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = this.noiseBuffer.getChannelData(0);
+    // Precompute a crisp 6ms physical impact impulse spike for realistic billiard clacks
+    const len = Math.max(8, Math.floor(this.ctx.sampleRate * 0.006));
+    this.impulseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = this.impulseBuffer.getChannelData(0);
     for (let i = 0; i < len; i += 1) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.2));
+      data[i] = (i === 0 ? 1.0 : (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.18)));
     }
     return true;
   }
@@ -129,182 +150,170 @@ export class TempleTechnoAudio {
     return true;
   }
 
-  /** 68 BPM contemplative zero-gravity techno melody + warm sub-pulse (<= 850 Hz). */
+  /** 64-step Undertale-inspired lyrical counterpoint + subtle minimal pulse. */
   tick() {
     if (!this.ctx || !this.running) return;
     const now = this.ctx.currentTime;
-    const pos = this.step % 32;
+    const pos = this.step % 64;
 
-    // 1. Calm 68 BPM heartbeat kick on quarter notes
+    // 1. Soft, warm minimal heartbeat pulse on quarter notes
     if (pos % 4 === 0) {
-      this.playWarmKick(now, pos % 16 === 0 ? 0.22 : 0.16);
+      this.playWarmPulse(now, pos % 16 === 0 ? 0.17 : 0.11);
     }
 
-    // 2. Deep D2 (73.42 Hz) rolling off-beat sub-bass
-    if (pos % 4 === 2) {
-      this.playSubPulse(now, DRONE_D2_HZ, 0.32, 0.11);
-    }
-
-    // 3. Contemplative Ender's-Game-style D-minor synth lead melody
-    const leadHz = ZEN_MELODY_HZ[pos];
+    // 2. Lyrical Undertale-style music-box / celesta lead melody
+    const leadHz = UNDERTALE_LEAD_HZ[pos];
     if (leadHz > 0) {
-      this.playMelodyVoice(now, leadHz, 0.78, 0.065);
+      this.playMusicBoxVoice(now, leadHz, 0.72, 0.068);
+    }
+
+    // 3. Warm counterpoint bassline
+    const bassHz = UNDERTALE_BASS_HZ[pos];
+    if (bassHz > 0) {
+      this.playCounterBass(now, bassHz, 0.55, 0.085);
     }
 
     this.step += 1;
   }
 
-  playWarmKick(time, peakGain) {
+  playWarmPulse(time, peakGain) {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = "sine";
-    osc.frequency.setValueAtTime(92, time);
-    osc.frequency.exponentialRampToValueAtTime(46, time + 0.14);
+    osc.frequency.setValueAtTime(86, time);
+    osc.frequency.exponentialRampToValueAtTime(46, time + 0.12);
 
     gain.gain.setValueAtTime(0.0001, time);
     gain.gain.linearRampToValueAtTime(peakGain, time + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.34);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.28);
 
     osc.connect(gain);
     gain.connect(this.masterFilter);
     osc.start(time);
-    osc.stop(time + 0.36);
+    osc.stop(time + 0.3);
   }
 
-  playSubPulse(time, freqHz, durationSec, peakGain) {
-    const osc = this.ctx.createOscillator();
-    const filter = this.ctx.createBiquadFilter();
-    const env = this.ctx.createGain();
-
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(freqHz, time);
-
-    filter.type = "lowpass";
-    filter.frequency.setValueAtTime(160, time);
-
-    env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(peakGain, time + 0.02);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + durationSec);
-
-    osc.connect(filter);
-    filter.connect(env);
-    env.connect(this.masterFilter);
-
-    osc.start(time);
-    osc.stop(time + durationSec + 0.03);
-  }
-
-  playMelodyVoice(time, freqHz, durationSec, peakGain) {
+  playMusicBoxVoice(time, freqHz, durationSec, peakGain) {
     const f1 = Math.min(MAX_FREQ_HZ, freqHz);
+    const f2 = Math.min(MAX_FREQ_HZ, f1 * 2.0);
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const overGain = this.ctx.createGain();
+    const env = this.ctx.createGain();
+
+    osc1.type = "sine";
+    osc1.frequency.setValueAtTime(f1, time);
+
+    osc2.type = "triangle";
+    osc2.frequency.setValueAtTime(f2, time);
+    overGain.gain.value = 0.18;
+
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peakGain, time + 0.018);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + durationSec);
+
+    osc1.connect(env);
+    osc2.connect(overGain);
+    overGain.connect(env);
+    env.connect(this.masterFilter);
+
+    osc1.start(time);
+    osc2.start(time);
+    osc1.stop(time + durationSec + 0.04);
+    osc2.stop(time + durationSec + 0.04);
+  }
+
+  playCounterBass(time, freqHz, durationSec, peakGain) {
     const osc = this.ctx.createOscillator();
-    const sub = this.ctx.createOscillator();
-    const subGain = this.ctx.createGain();
     const filter = this.ctx.createBiquadFilter();
     const env = this.ctx.createGain();
 
     osc.type = "triangle";
-    osc.frequency.setValueAtTime(f1, time);
-
-    sub.type = "sine";
-    sub.frequency.setValueAtTime(f1 * 0.5, time);
-    subGain.gain.value = 0.35;
+    osc.frequency.setValueAtTime(Math.min(MAX_FREQ_HZ, freqHz), time);
 
     filter.type = "lowpass";
-    filter.frequency.setValueAtTime(520, time);
-    filter.Q.value = 1.2;
+    filter.frequency.setValueAtTime(280, time);
 
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(peakGain, time + 0.045);
+    env.gain.linearRampToValueAtTime(peakGain, time + 0.025);
     env.gain.exponentialRampToValueAtTime(0.0001, time + durationSec);
 
     osc.connect(filter);
-    sub.connect(subGain);
-    subGain.connect(filter);
     filter.connect(env);
     env.connect(this.masterFilter);
 
     osc.start(time);
-    sub.start(time);
     osc.stop(time + durationSec + 0.04);
-    sub.stop(time + durationSec + 0.04);
   }
 
-  /** Ball contact: either crisp toggleable clack (<= 850 Hz) or gentle sensory-friendly felt tap. */
+  /**
+   * Ball collision sound:
+   *  - Clack ON: Dual spherical acoustic modes (1 : 1.48 ratio) excited by a 6ms impulse spike
+   *  - Clack OFF: Sensory-friendly soft muted felt tap
+   */
   playBallChime(ballId = 1, speedNorm = 0.5) {
     if (!this.running || !this.ctx) return;
     const idx = Math.abs(Math.trunc(ballId)) % BALL_CHIME_HZ.length;
-    if (!this.canTrigger("ball-" + idx, 0.055)) return;
+    if (!this.canTrigger("ball-" + idx, 0.05)) return;
 
     const now = this.ctx.currentTime;
-    const baseHz = BALL_CHIME_HZ[idx];
-    const amp = 0.05 + Math.max(0, Math.min(1, speedNorm)) * 0.13;
+    const f1 = BALL_CHIME_HZ[idx];
+    const amp = 0.06 + Math.max(0, Math.min(1, speedNorm)) * 0.16;
 
-    if (this.clackEnabled) {
-      // Crisp phenolic clack capped strictly <= 850 Hz
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(Math.min(MAX_FREQ_HZ, baseHz * 1.6), now);
-      osc.frequency.exponentialRampToValueAtTime(baseHz * 0.85, now + 0.024);
-
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(amp * 1.2, now + 0.0015);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
-
-      osc.connect(env);
-      env.connect(this.masterFilter);
-      osc.start(now);
-      osc.stop(now + 0.032);
-
-      if (this.noiseBuffer) {
+    if (this.clackEnabled && this.impulseBuffer) {
+      // Realistic solid-sphere impact: inharmonic modes f1 and 1.48*f1 (<= 844 Hz)
+      const f2 = Math.min(MAX_FREQ_HZ, f1 * 1.48);
+      for (const [modeHz, modeGain, decay] of [[f1, amp * 1.1, 0.024], [f2, amp * 0.9, 0.016]]) {
         const src = this.ctx.createBufferSource();
         const bp = this.ctx.createBiquadFilter();
-        const nEnv = this.ctx.createGain();
-        src.buffer = this.noiseBuffer;
+        const env = this.ctx.createGain();
+        src.buffer = this.impulseBuffer;
         bp.type = "bandpass";
-        bp.frequency.setValueAtTime(810, now);
-        bp.Q.value = 3.0;
-        nEnv.gain.setValueAtTime(amp * 0.95, now);
-        nEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.014);
+        bp.frequency.setValueAtTime(modeHz, now);
+        bp.Q.value = 14.0;
+
+        env.gain.setValueAtTime(modeGain * 4.5, now);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+
         src.connect(bp);
-        bp.connect(nEnv);
-        nEnv.connect(this.masterFilter);
+        bp.connect(env);
+        env.connect(this.masterFilter);
         src.start(now);
-        src.stop(now + 0.018);
+        src.stop(now + decay + 0.008);
       }
     } else {
-      // Sensory-friendly gentle muted felt tap (zero sharp transient)
+      // Sensory-friendly soft muted felt tap (default)
       const osc = this.ctx.createOscillator();
       const env = this.ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(baseHz * 0.75, now);
-      osc.frequency.exponentialRampToValueAtTime(baseHz * 0.5, now + 0.065);
+      osc.frequency.setValueAtTime(f1 * 0.55, now);
+      osc.frequency.exponentialRampToValueAtTime(f1 * 0.38, now + 0.055);
 
       env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(amp * 0.65, now + 0.012);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+      env.gain.linearRampToValueAtTime(amp * 0.55, now + 0.01);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
 
       osc.connect(env);
       env.connect(this.masterFilter);
       osc.start(now);
-      osc.stop(now + 0.08);
+      osc.stop(now + 0.07);
     }
   }
 
   /** Soft rubber cushion thud. */
-  playCushionPing(bounceCount = 1, speedNorm = 0.5) {
-    if (!this.running || !this.ctx || !this.canTrigger("rail", 0.05)) return;
-    const now = this.ctx.currentTime;
-    const amp = 0.045 + Math.max(0, Math.min(1, speedNorm)) * 0.08;
-    this.playSubPulse(now, 115, 0.08, amp);
-  }
 
-  /** Clear, warm two-note descending fifth + leather cup thud whenever a ball sinks. */
-  playPocketDrop(ballId = 1) {
-    if (!this.running || !this.ctx) return;
-    const now = this.ctx.currentTime;
-    this.playWarmKick(now, 0.24);
-    this.playMelodyVoice(now, 293.66, 0.32, 0.11); // D4
-    this.playMelodyVoice(now + 0.12, 220.00, 0.45, 0.10); // A3
-  }
+playCushionPing(bounceCount = 1, speedNorm = 0.5) {
+if (!this.running || !this.ctx || !this.canTrigger("rail", 0.05)) return;
+const now = this.ctx.currentTime;
+const amp = 0.045 + Math.max(0, Math.min(1, speedNorm)) * 0.08;
+this.playCounterBass(now, 110, 0.08, amp);
+}
+/** Clear, warm two-note descending fifth + leather cup thud whenever a ball sinks. */
+playPocketDrop(ballId = 1) {
+if (!this.running || !this.ctx) return;
+const now = this.ctx.currentTime;
+this.playWarmPulse(now, 0.24);
+this.playMusicBoxVoice(now, 293.66, 0.35, 0.11);
+this.playMusicBoxVoice(now + 0.12, 220.00, 0.48, 0.10);
+}
 }
