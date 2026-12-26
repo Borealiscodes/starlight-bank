@@ -1,6 +1,6 @@
 # starlight-bank (v1.0 Live Baseline 🎱✨)
 
-**🎱 Live Table:** [Launch `borealiscodes.github.io/starlight-bank/`](https://github.io)
+**🎱 Live Table:** [Launch `borealiscodes.github.io/starlight-bank/`](https://borealiscodes.github.io/starlight-bank/)
 
 ### 📺 Viewing Update & v1.0 Baseline Milestone
 Made it to ***Avatar: Seven Havens* Episode 9**, repaired the test suite, moved `index.html` to the repository root for zero-build GitHub Pages deployment, and verified **7/7 passing CI checks** (`node --test tests/*.mjs`) plus live browser play-testing!
