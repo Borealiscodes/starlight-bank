@@ -335,7 +335,7 @@
       if (moving || match.winner || (match.turn === "player" && match.ballInHand)) return;
       const c = cueBall();
       const activeTip = match.turn === "house" ? { tipX: 0, tipY: 0, elevationDeg: 0 } : { tipX, tipY, elevationDeg };
-      applyCueStrikeQ16(c, aimDeg, powerPct, activeTip);
+      applyCueStrikeQ16(c, aimDeg, powerPct * 0.34, activeTip);
       moving = true; shotEvents = []; bounceCount = 0;
       foldedTrail = [{ x: fromQ16(c.x), y: fromQ16(c.y) }];
       unfoldedTrail = [{ x: fromQ16(c.unfoldedX), y: fromQ16(c.unfoldedY) }];
@@ -534,8 +534,16 @@
 
     function loop() {
       if (moving) {
-        const res = stepMultiBallQ16(balls, DEFAULT_TABLE);
-        balls = res.balls;
+        let anyMoving = false;
+        const allEvents = [];
+        for (let sub = 0; sub < 4; sub += 1) {
+          const subRes = stepMultiBallQ16(balls, DEFAULT_TABLE);
+          balls = subRes.balls;
+          allEvents.push(...subRes.events);
+          if (subRes.moving) anyMoving = true;
+          else break;
+        }
+        const res = { balls, events: allEvents, moving: anyMoving };
         moving = res.moving;
         const c = cueBall();
         foldedTrail.push({ x: fromQ16(c.x), y: fromQ16(c.y) });
