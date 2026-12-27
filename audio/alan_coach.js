@@ -25,6 +25,12 @@ export function normalizeForAlanTTS(text) {
   return out.toLowerCase();
 }
 
+const ALL_CUE_KEYS = Object.freeze([
+  "drill_1_bank", "drill_2_pace", "drill_3_stun", "drill_4_draw_follow",
+  "drill_5_english", "drill_6_carom", "drill_7_jump_masse",
+  "pot_pace", "pot_draw", "pot_english", "pot_clean", "scratch_tip"
+]);
+
 export class AlanCoach {
   constructor() {
     this.voiceEnabled = false;
@@ -59,6 +65,7 @@ export class AlanCoach {
       if (this.audioCtx && this.audioCtx.state === "suspended") {
         this.audioCtx.resume().catch(() => {});
       }
+      for (const k of ALL_CUE_KEYS) this.preloadCue(k);
       this.speak("Welcome to the academy table.", "pot_clean");
     } else if (this.currentSource) {
       try { this.currentSource.stop(); } catch (_) {}

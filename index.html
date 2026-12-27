@@ -332,6 +332,7 @@
     }
 
     function strikeCue() {
+      if (coach.audioCtx && coach.audioCtx.state === 'suspended') coach.audioCtx.resume().catch(() => {});
       if (moving || match.winner || (match.turn === "player" && match.ballInHand)) return;
       const c = cueBall();
       const activeTip = match.turn === "house" ? { tipX: 0, tipY: 0, elevationDeg: 0 } : { tipX, tipY, elevationDeg };
