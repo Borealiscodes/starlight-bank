@@ -182,10 +182,9 @@ export class AlanCoach {
           return phoneticText;
         } catch (_) {}
       } else {
-        this.preloadCue(cueKey).then(() => {
-          if (this.buffers.has(cueKey)) this.speak(rawMessage, cueKey);
-          else this.speakFallbackWebSpeech(phoneticText);
-        });
+        // Preload WAV in background for future shots, and speak synchronously right now so mobile browsers never drop it
+        this.preloadCue(cueKey);
+        this.speakFallbackWebSpeech(phoneticText);
         return phoneticText;
       }
     }
