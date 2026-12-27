@@ -1,5 +1,5 @@
 /**
- * Slot 10 (v2.7): Friendly BCA-Style GB Alan Instructor (CI Piper WAV + aria-live Fallback)
+ * Slot 10 (v2.7.6): Friendly BCA-Style GB Alan Instructor (Unlocked WebAudio WAV + aria-live Fallback)
  * File: audio/alan_coach.js
  * Zero dependencies | Lowercase TTS phonetic hygiene (Gate A4 & Gate V4)
  */
@@ -28,28 +28,44 @@ export function normalizeForAlanTTS(text) {
 export class AlanCoach {
   constructor() {
     this.voiceEnabled = false;
-    this.activeAudio = typeof Audio !== "undefined" ? new Audio() : null;
+    this.audioCtx = null;
+    this.buffers = new Map();
+    this.currentSource = null;
   }
 
-  toggleVoice() {
+  attachAudioContext(ctx) {
+    if (ctx) this.audioCtx = ctx;
+  }
+
+  async preloadCue(cueKey) {
+    if (!cueKey || this.buffers.has(cueKey) || !this.audioCtx || typeof fetch === "undefined") return;
+    try {
+      const resp = await fetch(`./audio/wav/${cueKey}.wav`);
+      if (!resp.ok) return;
+      const arr = await resp.arrayBuffer();
+      const buf = await this.audioCtx.decodeAudioData(arr);
+      this.buffers.set(cueKey, buf);
+    } catch (_) {}
+  }
+
+  toggleVoice(externalCtx = null) {
+    if (externalCtx) this.attachAudioContext(externalCtx);
     this.voiceEnabled = !this.voiceEnabled;
     if (this.voiceEnabled) {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance("Coach voice ready.");
-          u.lang = "en-GB";
-          u.rate = 0.95;
-          window.speechSynthesis.speak(u);
-        } catch (_) {}
+      if (!this.audioCtx && typeof window !== "undefined") {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) this.audioCtx = new Ctx();
       }
-    } else if (this.activeAudio) {
-      try { this.activeAudio.pause(); } catch (_) {}
+      if (this.audioCtx && this.audioCtx.state === "suspended") {
+        this.audioCtx.resume().catch(() => {});
+      }
+      this.speak("Welcome to the academy table.", "pot_clean");
+    } else if (this.currentSource) {
+      try { this.currentSource.stop(); } catch (_) {}
     }
     return this.voiceEnabled;
   }
 
-  /** Return { cueKey, text } for friendly post-shot coaching. */
   evaluateShotDetailed(telemetry) {
     const {
       tipY = 0,
@@ -129,35 +145,40 @@ export class AlanCoach {
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(phoneticText);
-      utter.lang = "en-GB";
-      utter.rate = 0.94;
-      utter.pitch = 0.95;
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const gbVoice = voices.find((v) => v.lang && v.lang.toLowerCase().includes("en-gb"));
+      if (gbVoice) utter.voice = gbVoice;
+      utter.rate = 0.95;
       window.speechSynthesis.speak(utter);
     } catch (_) {}
   }
 
-  /**
-   * Play pre-rendered Piper en_GB-alan-medium .wav when available, falling back
-   * gracefully to browser speechSynthesis while aria-live displays rawMessage.
-   */
   speak(rawMessage, cueKey = null) {
     const phoneticText = normalizeForAlanTTS(rawMessage);
     if (!this.voiceEnabled || typeof window === "undefined") return phoneticText;
 
-    if (cueKey && typeof Audio !== "undefined") {
-      try {
-        if (this.activeAudio) {
-          try { this.activeAudio.pause(); } catch (_) {}
-        }
-        const wav = new Audio(`./audio/wav/${cueKey}.wav`);
-        this.activeAudio = wav;
-        const p = wav.play();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => this.speakFallbackWebSpeech(phoneticText));
-        }
-        return phoneticText;
-      } catch (_) {
-        this.speakFallbackWebSpeech(phoneticText);
+    if (cueKey && this.audioCtx) {
+      if (this.audioCtx.state === "suspended") {
+        this.audioCtx.resume().catch(() => {});
+      }
+      const cached = this.buffers.get(cueKey);
+      if (cached) {
+        try {
+          if (this.currentSource) {
+            try { this.currentSource.stop(); } catch (_) {}
+          }
+          const src = this.audioCtx.createBufferSource();
+          src.buffer = cached;
+          src.connect(this.audioCtx.destination);
+          src.start(0);
+          this.currentSource = src;
+          return phoneticText;
+        } catch (_) {}
+      } else {
+        this.preloadCue(cueKey).then(() => {
+          if (this.buffers.has(cueKey)) this.speak(rawMessage, cueKey);
+          else this.speakFallbackWebSpeech(phoneticText);
+        });
         return phoneticText;
       }
     }

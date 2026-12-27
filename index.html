@@ -270,7 +270,7 @@
 
     btnTip.addEventListener("click", () => applyTipPreset(tipPresetIdx + 1));
     btnCoach.addEventListener("click", () => {
-      const on = coach.toggleVoice();
+      const on = coach.toggleVoice(audio.ctx);
       btnCoach.setAttribute("aria-pressed", String(on));
       btnCoach.textContent = "Coach Voice: " + (on ? "ON (V)" : "OFF (V)");
       announceStatus(statusEl, on ? "Friendly GB Alan coaching voice enabled." : "Coach voice muted.");

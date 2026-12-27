@@ -72,10 +72,10 @@ export const DEFAULT_TABLE = Object.freeze({
   pocketRadiusQ16: toQ16(0.28),
   cornerPocketRadiusQ16: toQ16(0.31),
   sidePocketRadiusQ16: toQ16(0.23),
-  dampingQ16: toQ16(0.994),     // Gentle felt roll decay per fixed 60 Hz step
+  dampingQ16: toQ16(0.9985),     // Gentle felt roll decay per fixed 60 Hz step
   cushionRestitutionQ16: toQ16(0.96),
   ballRestitutionQ16: toQ16(0.97),
-  stopSpeedQ16: toQ16(0.0028),
+  stopSpeedQ16: toQ16(0.0045),
 });
 
 /** Six standard pocket centers (4 corners + 2 side pockets) in Q16.16. */
@@ -381,8 +381,8 @@ speedQ16: Math.abs(Number(velAlongNormal)),
 let anyMoving = false;
 for (const b of next) {
 if (b.pocketed) continue;
-b.vx = mulQ16(b.vx, table.dampingQ16);
-b.vy = mulQ16(b.vy, table.dampingQ16);
+b.vx = Math.trunc((b.vx * table.dampingQ16) / 65536);
+b.vy = Math.trunc((b.vy * table.dampingQ16) / 65536);
 if (!(b.id === 0 && ((b.zQ16 || 0) > 0 || (b.hadObjectImpact && Math.abs(b.spinForwardQ16 || 0) > 256))) && hypotQ16(b.vx, b.vy) < table.stopSpeedQ16) {
 b.vx = 0;
 b.vy = 0;
