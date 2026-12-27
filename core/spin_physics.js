@@ -10,7 +10,7 @@ const addQ16 = (a, b) => (a + b) | 0;
 const subQ16 = (a, b) => (a - b) | 0;
 const mulQ16 = (a, b) => Number((BigInt(a) * BigInt(b) + (BigInt(a) * BigInt(b) >= 0n ? 32768n : -32768n)) >> 16n);
 
-export const GRAVITY_Z_Q16 = toQ16(-0.0085);
+export const GRAVITY_Z_Q16 = toQ16(-0.0024);
 export const SPIN_DECAY_Q16 = toQ16(0.965);
 export const FOLLOW_DRAW_GRIP_Q16 = toQ16(0.16);
 export const RAIL_ENGLISH_GRIP_Q16 = toQ16(0.28);
@@ -54,9 +54,9 @@ export function applyCueStrikeQ16(cueBall, aimDeg, powerPct, tip = {}) {
   cueBall.dirY = toQ16(dirY);
   cueBall.spinForwardQ16 = toQ16(tipY * speed * 1.45);
   cueBall.spinSideQ16 = toQ16(tipX * speed * 1.35);
-  cueBall.zQ16 = 0;
+  cueBall.zQ16 = cueBall.vzQ16 > 0 ? cueBall.vzQ16 : 0;
   cueBall.vzQ16 = elevationDeg >= 30 && elevationDeg <= 66
-    ? toQ16(Math.sin(elevRad) * (powerPct / 100) * 0.145)
+    ? toQ16(Math.sin(elevRad) * Math.max(0.32, powerPct / 100) * 0.148)
     : 0;
   cueBall.masseLatQ16 = elevationDeg > 60
     ? toQ16(tipX * Math.sin(elevRad) * (powerPct / 100) * 0.14)
@@ -77,7 +77,7 @@ export function stepCueSpinQ16(cueBall) {
     cueBall.zQ16 = addQ16(cueBall.zQ16 || 0, cueBall.vzQ16 || 0);
     cueBall.vzQ16 = addQ16(cueBall.vzQ16 || 0, GRAVITY_Z_Q16);
     if (cueBall.zQ16 <= 0) {
-      cueBall.zQ16 = 0;
+      cueBall.zQ16 = cueBall.vzQ16 > 0 ? cueBall.vzQ16 : 0;
       // Gentle slate bounce damping
       const bounce = -mulQ16(cueBall.vzQ16, toQ16(0.32));
       cueBall.vzQ16 = bounce > toQ16(0.012) ? bounce : 0;

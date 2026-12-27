@@ -74,8 +74,8 @@ export const DEFAULT_TABLE = Object.freeze({
   sidePocketRadiusQ16: toQ16(0.23),
   dampingQ16: toQ16(0.994),     // Gentle felt roll decay per fixed 60 Hz step
   cushionRestitutionQ16: toQ16(0.96),
-  ballRestitutionQ16: toQ16(0.95),
-  stopSpeedQ16: toQ16(0.0035),
+  ballRestitutionQ16: toQ16(0.97),
+  stopSpeedQ16: toQ16(0.0028),
 });
 
 /** Six standard pocket centers (4 corners + 2 side pockets) in Q16.16. */

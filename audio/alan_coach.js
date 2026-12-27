@@ -33,13 +33,18 @@ export class AlanCoach {
 
   toggleVoice() {
     this.voiceEnabled = !this.voiceEnabled;
-    if (this.activeAudio) {
-      if (this.voiceEnabled) {
-        // Unlock mobile autoplay gesture with a gentle greeting cue
-        this.speak("Welcome to the academy table.", "pot_clean");
-      } else {
-        try { this.activeAudio.pause(); } catch (_) {}
+    if (this.voiceEnabled) {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance("Coach voice ready.");
+          u.lang = "en-GB";
+          u.rate = 0.95;
+          window.speechSynthesis.speak(u);
+        } catch (_) {}
       }
+    } else if (this.activeAudio) {
+      try { this.activeAudio.pause(); } catch (_) {}
     }
     return this.voiceEnabled;
   }

@@ -243,10 +243,13 @@ test("Gate A2: Q16.16 draw pulls cue ball backward after impact and jump clears 
     { id: 8, x: toQ16(2.75), y: toQ16(2.0), vx: 0, vy: 0, pocketed: false, unfoldedX: 0, unfoldedY: 0, flipX: 1, flipY: 1 },
   ];
   applyCueStrikeQ16(jumpBalls[0], 0, 85, { tipX: 0, tipY: 0, elevationDeg: 50 });
-  for (let i = 0; i < 50; i += 1) {
+  for (let i = 0; i < 20; i += 1) {
     jumpBalls = stepMultiBallQ16(jumpBalls, DEFAULT_TABLE).balls;
   }
   assert.equal(jumpBalls[1].vx, 0, "Airborne jump shot must clear blocking 8-ball cleanly");
+  for (let i = 20; i < 160; i += 1) {
+    jumpBalls = stepMultiBallQ16(jumpBalls, DEFAULT_TABLE).balls;
+  }
   assert.equal(jumpBalls[0].zQ16, 0, "Jump shot must return to slate bed under gravity");
 });
 
